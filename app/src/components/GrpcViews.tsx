@@ -1,4 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { canPickFolders, pickFile } from "../files";
 import { useState } from "react";
 import { grpcKey, methodInfo, useStore } from "../store";
 import type { GrpcEvent, Header } from "../types";
@@ -109,11 +110,9 @@ export function GrpcProtos() {
     return root && file.startsWith(root) ? file.slice(root.length).replace(/^[\\/]+/, "") : file;
   };
   const add = async (directory: boolean) => {
-    const chosen = await openDialog(
-      directory
-        ? { directory: true, title: "A folder imports are found in" }
-        : { title: "A .proto file", filters: [{ name: "Protocol Buffers", extensions: ["proto"] }] },
-    );
+    const chosen = directory
+      ? await openDialog({ directory: true, title: "A folder imports are found in" })
+      : await pickFile({ title: "A .proto file", filters: [{ name: "Protocol Buffers", extensions: ["proto"] }] });
     if (typeof chosen !== "string") return;
     const value = relative(chosen);
     update({
@@ -149,9 +148,11 @@ export function GrpcProtos() {
           </button>
         </div>
       ))}
-      <button className="button small" onClick={() => void add(true)}>
-        Add a folder
-      </button>
+      {canPickFolders && (
+        <button className="button small" onClick={() => void add(true)}>
+          Add a folder
+        </button>
+      )}
     </div>
   );
 }

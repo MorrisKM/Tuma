@@ -1,6 +1,6 @@
 import { Gauge, Play, Square } from "lucide-react";
 import { listen } from "@tauri-apps/api/event";
-import { open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { pickFile, saveFile } from "../files";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { useStore } from "../store";
@@ -70,14 +70,16 @@ export function RunnerView({ path }: { path: string }) {
 
   const exportRun = async (format: "junit" | "json") => {
     if (!file) return;
-    const target = await saveDialog({
-      title: format === "junit" ? "Export as JUnit XML" : "Export as JSON",
-      defaultPath: `${path.replace(/[\\/]/g, " - ")}-results.${format === "junit" ? "xml" : "json"}`,
-      filters: [{ name: format === "junit" ? "JUnit XML" : "JSON", extensions: [format === "junit" ? "xml" : "json"] }],
-    });
-    if (!target) return;
     try {
-      await api.runExport(file, target, format);
+      const target = await saveFile(
+        {
+          title: format === "junit" ? "Export as JUnit XML" : "Export as JSON",
+          defaultPath: `${path.replace(/[\\/]/g, " - ")}-results.${format === "junit" ? "xml" : "json"}`,
+          filters: [{ name: format === "junit" ? "JUnit XML" : "JSON", extensions: [format === "junit" ? "xml" : "json"] }],
+        },
+        (to) => api.runExport(file, to, format),
+      );
+      if (!target) return;
       notify({ tone: "info", text: `Exported the results to ${target}.` });
     } catch (e) {
       notify({ tone: "error", text: String(e) });
@@ -85,7 +87,7 @@ export function RunnerView({ path }: { path: string }) {
   };
 
   const pickData = async () => {
-    const chosen = await openDialog({
+    const chosen = await pickFile({
       title: "A data file: CSV with a header row, or a JSON array of objects",
       filters: [{ name: "CSV or JSON", extensions: ["csv", "json"] }],
     });

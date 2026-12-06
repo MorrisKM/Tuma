@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
-import { layout, type Section, useLayout } from "../layout";
+import { layout, type Section, useCompact, useLayout } from "../layout";
 import { mockName, mocks, useMocks } from "../mocks";
 import { scripts, useScripts } from "../scripts";
 import { folders, requests, useStore } from "../store";
@@ -42,6 +42,7 @@ import type { HistoryEntry, TreeNode } from "../types";
 import { Splitter } from "./Splitter";
 import { Logo, Menu, MethodTag } from "./ui";
 import { startDrag } from "../treeDrag";
+import { canPickFolders } from "../files";
 
 const SECTIONS: { id: Section; label: string; icon: typeof Library }[] = [
   { id: "collections", label: "Collections", icon: Library },
@@ -52,10 +53,48 @@ const SECTIONS: { id: Section; label: string; icon: typeof Library }[] = [
   { id: "shell", label: "Shell", icon: Terminal },
 ];
 
-/** The icon rail and, beside it, the panel of the chosen section, which can be resized and hidden. */
+/** The icon rail and, beside it, the panel of the chosen section, which can be resized and hidden. On a phone-sized
+ * window both are a drawer over the workbench instead, which closes once something in it is opened. */
 export function Sidebar() {
   const { section, sidebarOpen, sidebarWidth } = useLayout();
   const panel = useRef<HTMLElement>(null);
+  const compact = useCompact();
+  const view = useStore((s) => s.view);
+  const tab = useStore((s) => s.activeTab);
+  const path = useStore((s) => s.draft.path);
+  const opened = useRef({ view, tab, path });
+
+  // Opening a request, a tab or another view from the drawer gets it out of the way.
+  useEffect(() => {
+    const before = opened.current;
+    opened.current = { view, tab, path };
+    if (compact && (before.view !== view || before.tab !== tab || before.path !== path)) layout.close();
+  }, [compact, view, tab, path]);
+
+  const content = (
+    <>
+      <WorkspaceSwitcher />
+      {section === "collections" && <Collections />}
+      {section === "environments" && <Environments />}
+      {section === "history" && <History />}
+      {section === "mocks" && <Mocks />}
+      {section === "scripts" && <Scripts kind="javascript" />}
+      {section === "shell" && <Scripts kind="command" />}
+    </>
+  );
+
+  if (compact) {
+    if (!sidebarOpen) return null;
+    return (
+      <>
+        <div className="drawer-backdrop" onClick={layout.close} aria-hidden />
+        <div className="drawer" role="dialog" aria-label="Sidebar">
+          <Rail />
+          <aside className="sidebar">{content}</aside>
+        </div>
+      </>
+    );
+  }
 
   return (
     <>
@@ -63,13 +102,7 @@ export function Sidebar() {
       {sidebarOpen && (
         <>
           <aside className="sidebar" ref={panel} style={{ width: sidebarWidth }}>
-            <WorkspaceSwitcher />
-            {section === "collections" && <Collections />}
-            {section === "environments" && <Environments />}
-            {section === "history" && <History />}
-            {section === "mocks" && <Mocks />}
-            {section === "scripts" && <Scripts kind="javascript" />}
-            {section === "shell" && <Scripts kind="command" />}
+            {content}
           </aside>
           <Splitter
             axis="x"
@@ -222,18 +255,22 @@ function WorkspaceSwitcher() {
             <Plus size={14} />
             New workspace…
           </button>
-          <button className="menu-check" onClick={() => void importWorkspace("folder")}>
-            <Download size={14} />
-            Import a workspace folder…
-          </button>
+          {canPickFolders && (
+            <button className="menu-check" onClick={() => void importWorkspace("folder")}>
+              <Download size={14} />
+              Import a workspace folder…
+            </button>
+          )}
           <button className="menu-check" onClick={() => void importWorkspace("zip")}>
             <Download size={14} />
             Import a workspace .zip…
           </button>
-          <button className="menu-check" onClick={() => void openWorkspace()}>
-            <FolderOpen size={14} />
-            Open a folder in place…
-          </button>
+          {canPickFolders && (
+            <button className="menu-check" onClick={() => void openWorkspace()}>
+              <FolderOpen size={14} />
+              Open a folder in place…
+            </button>
+          )}
           {workspace && (
             <>
               <hr />
@@ -333,12 +370,17 @@ function Collections() {
         <button className="button primary" onClick={() => useStore.setState({ creatingWorkspace: true })}>
           Create a workspace
         </button>
-        <button className="button" onClick={() => void useStore.getState().importWorkspace("folder")}>
+        <button
+          className="button"
+          onClick={() => void useStore.getState().importWorkspace(canPickFolders ? "folder" : "zip")}
+        >
           Import a workspace
         </button>
-        <button className="button ghost" onClick={() => void openWorkspace()}>
-          Open a folder in place
-        </button>
+        {canPickFolders && (
+          <button className="button ghost" onClick={() => void openWorkspace()}>
+            Open a folder in place
+          </button>
+        )}
         <button className="button ghost" onClick={newTab}>
           Send a request without one
         </button>

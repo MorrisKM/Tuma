@@ -1,4 +1,4 @@
-import { save } from "@tauri-apps/plugin-dialog";
+import { saveFile as saveTo } from "../files";
 import { Bot, Copy, Download } from "lucide-react";
 import { useEffect, useState } from "react";
 import * as api from "../api";
@@ -42,14 +42,16 @@ export function DocsDialog({ scope }: { scope: string | null }) {
     });
   const saveFile = async () => {
     const f = FORMATS.find((f) => f.id === format)!;
-    const file = await save({
-      title: "Save the API docs",
-      defaultPath: `${name}${format.startsWith("openapi") ? ".openapi" : ""}.${f.extension}`,
-      filters: [{ name: f.label, extensions: [f.extension] }],
-    });
-    if (!file) return;
     try {
-      await api.docsGenerate(scope, format, environment, file);
+      const file = await saveTo(
+        {
+          title: "Save the API docs",
+          defaultPath: `${name}${format.startsWith("openapi") ? ".openapi" : ""}.${f.extension}`,
+          filters: [{ name: f.label, extensions: [f.extension] }],
+        },
+        (path) => api.docsGenerate(scope, format, environment, path),
+      );
+      if (!file) return;
       useStore.getState().notify({ tone: "info", text: `Saved the API docs to ${file}.` });
       close();
     } catch (e) {

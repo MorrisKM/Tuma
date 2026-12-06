@@ -1,6 +1,7 @@
 //! The desktop shell: Tauri commands that call into `tuma_core`. Keep logic out of here.
 
 mod crash;
+mod files;
 mod grpc;
 mod mocks;
 mod oauth;
@@ -340,9 +341,13 @@ fn history_clear(history: tauri::State<'_, History>) -> Result<(), String> {
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     crash::install();
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(updates::plugin())
+        // Opens the content:// addresses Android's file dialogs return (files.rs).
+        .plugin(tauri_plugin_fs::init());
+    #[cfg(desktop)]
+    let builder = builder.plugin(updates::plugin());
+    builder
         .manage(InFlight::default())
         .manage(workspace::Open::default())
         .manage(watch::Watching::default())
@@ -356,11 +361,16 @@ pub fn run() {
         .manage(updates::Pending::default())
         .register_uri_scheme_protocol(visualizer::SCHEME, visualizer::serve)
         .setup(|app| {
+            #[cfg(mobile)]
+            tuma_core::history::set_data_dir(app.path().app_data_dir()?);
             app.manage(History::new(app.path().app_data_dir()?));
             workspace::restore(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            files::file_import,
+            files::file_temp,
+            files::file_export,
             app_version,
             crash::report_error,
             send_request,

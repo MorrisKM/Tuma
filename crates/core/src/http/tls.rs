@@ -1,5 +1,6 @@
 //! TLS client settings. Certificates are checked against the operating system's trust store, so company and
-//! locally installed CAs work without setup.
+//! locally installed CAs work without setup. On Android they are checked against Mozilla's root list instead (see
+//! `Cargo.toml`), plus the CA certificates in the settings.
 
 use std::collections::HashMap;
 use std::hash::{Hash, Hasher};
@@ -9,6 +10,7 @@ use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, Server
 use rustls::crypto::{CryptoProvider, ring};
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{ClientConfig, DigitallySignedStruct, SignatureScheme};
+#[cfg(not(target_os = "android"))]
 use rustls_platform_verifier::BuilderVerifierExt;
 
 use super::Error;
@@ -64,19 +66,8 @@ fn build(options: Options) -> Result<ClientConfig, String> {
         builder
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(AcceptAnyCert(provider)))
-    } else if options.ca_certificates.is_empty() {
-        builder
-            .with_platform_verifier()
-            .map_err(|e| e.to_string())?
     } else {
-        let verifier = rustls_platform_verifier::Verifier::new_with_extra_roots(
-            options.ca_certificates.iter().cloned(),
-            provider,
-        )
-        .map_err(|e| format!("could not use the CA certificates: {e}"))?;
-        builder
-            .dangerous()
-            .with_custom_certificate_verifier(Arc::new(verifier))
+        verified(builder, options.ca_certificates, provider)?
     };
     let mut config = match options.client_certificate {
         Some(c) => builder
@@ -90,6 +81,47 @@ fn build(options: Options) -> Result<ClientConfig, String> {
         vec![b"h2".to_vec(), b"http/1.1".to_vec()]
     };
     Ok(config)
+}
+
+type ClientBuilder<S> = rustls::ConfigBuilder<ClientConfig, S>;
+type WantsClientCert = ClientBuilder<rustls::client::WantsClientCert>;
+
+/// Checks certificates against the operating system's trust store and the CA certificates in the settings.
+#[cfg(not(target_os = "android"))]
+fn verified(
+    builder: ClientBuilder<rustls::WantsVerifier>,
+    ca_certificates: &[CertificateDer<'static>],
+    provider: Arc<CryptoProvider>,
+) -> Result<WantsClientCert, String> {
+    if ca_certificates.is_empty() {
+        return builder.with_platform_verifier().map_err(|e| e.to_string());
+    }
+    let verifier = rustls_platform_verifier::Verifier::new_with_extra_roots(
+        ca_certificates.iter().cloned(),
+        provider,
+    )
+    .map_err(|e| format!("could not use the CA certificates: {e}"))?;
+    Ok(builder
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier)))
+}
+
+/// Checks certificates against Mozilla's root list and the CA certificates in the settings.
+#[cfg(target_os = "android")]
+fn verified(
+    builder: ClientBuilder<rustls::WantsVerifier>,
+    ca_certificates: &[CertificateDer<'static>],
+    _provider: Arc<CryptoProvider>,
+) -> Result<WantsClientCert, String> {
+    let mut roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    for cert in ca_certificates {
+        roots
+            .add(cert.clone())
+            .map_err(|e| format!("could not use the CA certificates: {e}"))?;
+    }
+    Ok(builder.with_root_certificates(roots))
 }
 
 /// Used when the user turns off certificate verification, for self-signed development servers.

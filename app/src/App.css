@@ -5708,3 +5708,389 @@ body.tree-dragging * {
   flex: 1;
   min-height: 0;
 }
+
+/* Phone-sized windows: the sidebar is a drawer, keyboard hints and hover labels go, and nothing sits under the
+   system's bars or a notch. Matches `isCompact` in layout.ts. */
+
+@media (max-width: 640px) {
+  .shell {
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 35;
+    background: rgb(0 0 0 / 0.45);
+    animation: fade 0.12s ease-out;
+  }
+
+  .drawer {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 36;
+    display: flex;
+    width: min(360px, 88vw);
+    padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left);
+    background: var(--bg-sidebar);
+    box-shadow: var(--shadow);
+    animation: slide-in 0.16s ease-out;
+  }
+
+  .drawer .sidebar {
+    flex: 1;
+    max-width: none;
+  }
+
+  .rail-label {
+    display: none;
+  }
+
+  .status-hints {
+    display: none;
+  }
+
+  .statusbar {
+    height: 40px;
+  }
+
+  .status-button {
+    width: 36px;
+    height: 32px;
+  }
+
+  /* Protocol, method and Send on the first row; the URL gets the whole second row. */
+  .request-bar {
+    flex-wrap: wrap;
+    gap: 8px 6px;
+    padding: 8px 10px 10px;
+  }
+
+  .url-box {
+    display: contents;
+  }
+
+  .url-box > * + * {
+    margin-left: 0;
+  }
+
+  .url-box .protocol,
+  .url-box .method {
+    margin-left: 0;
+    border-radius: var(--radius);
+  }
+
+  .url-box .method {
+    width: 92px;
+  }
+
+  .url-box .url {
+    order: 1;
+    flex: 1 1 100%;
+    border-radius: var(--radius);
+  }
+
+  .request-bar .send {
+    margin-left: auto;
+  }
+
+  .placeholder-keys,
+  .status-version {
+    display: none;
+  }
+
+  /* Dialogs sit near the top rather than in the middle: when the keyboard closes, as it does the moment a dialog's
+     button is tapped, the page grows back, and a centred dialog would move out from under the finger before the tap
+     lands. One taller than the room the keyboard leaves scrolls instead of hiding its buttons. */
+  .modal-backdrop {
+    place-items: start center;
+    overflow-y: auto;
+    padding: calc(env(safe-area-inset-top) + 24px) 0 12px;
+  }
+
+  .modal {
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+  }
+
+  .panes.stacked .pane {
+    min-height: 140px;
+  }
+}
+
+@keyframes slide-in {
+  from {
+    transform: translateX(-24px);
+    opacity: 0;
+  }
+}
+
+/* Touch screens: controls big enough for a finger. */
+
+@media (pointer: coarse) {
+  .icon-button {
+    width: 36px;
+    height: 36px;
+  }
+
+  .rail-button {
+    width: 44px;
+    min-height: 44px;
+  }
+}
+
+/* The app's own list for a <select> on touch screens (SelectMenu), in place of the system picker. */
+
+.select-menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.select-menu {
+  position: fixed;
+  z-index: 61;
+  max-width: calc(100vw - 16px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  padding: 4px;
+  color: var(--text);
+  animation: select-menu-in 0.12s ease-out;
+}
+
+@keyframes select-menu-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.select-menu button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: none;
+  border-radius: 7px;
+  background: none;
+  text-align: left;
+  font-size: 15px;
+}
+
+.select-menu button:active,
+.select-menu button.chosen {
+  background: var(--bg-hover);
+}
+
+.select-menu button:disabled {
+  opacity: 0.45;
+}
+
+.select-menu button svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+
+.select-menu-label {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.select-menu .select-menu-label[class*="method-"] {
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.select-menu-protocol-ws {
+  color: var(--syntax-keyword);
+}
+
+.select-menu-protocol-grpc {
+  color: var(--syntax-number);
+}
+
+.select-menu-group {
+  padding: 10px 12px 4px;
+  font-size: 11px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+}
+
+@media (max-width: 640px) {
+  /* The filters and search wrap onto a second line instead of squeezing each other. */
+  .console-head {
+    flex-wrap: wrap;
+    height: auto;
+    padding: 6px 6px 6px 14px;
+    row-gap: 6px;
+  }
+
+  .console-head .segmented button {
+    white-space: nowrap;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Pages with a title and buttons (Settings, the runner, performance tests, folders): the title gets its own line,
+     the buttons go under it on the right, instead of squeezing the title until it runs into its caption. */
+  .folder-editor > .top-bar {
+    flex-wrap: wrap;
+    padding: 8px 14px;
+    row-gap: 8px;
+  }
+
+  .folder-editor > .top-bar .crumbs {
+    flex-basis: 100%;
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+
+  .folder-editor > .top-bar .crumbs + * {
+    margin-left: auto;
+  }
+
+  .crumb.current {
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* The runner's results and its past runs, one above the other. */
+  .runner-body {
+    flex-direction: column;
+    overflow-y: auto;
+  }
+
+  .runner-results {
+    flex: none;
+    overflow: visible;
+  }
+
+  .runner-past {
+    width: auto;
+    flex-shrink: 0;
+    overflow: visible;
+    border-left: none;
+    border-top: 1px solid var(--border);
+  }
+
+  /* Cookies: the search under the title, and the domains above the selected domain's cookies. */
+  .cookies-head {
+    flex-wrap: wrap;
+  }
+
+  .cookies-search {
+    width: 100%;
+  }
+
+  .cookies-body {
+    flex-direction: column;
+  }
+
+  .cookie-domains {
+    width: auto;
+    max-height: 30%;
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+}
+
+/* No hover on a touch screen: a row's menu button is always there to tap (a long press opens it too). */
+@media (pointer: coarse) {
+  .row-menu {
+    visibility: visible;
+  }
+}
+
+/* Phones: the agent prompt's button goes under its text instead of squeezing it into a narrow column. */
+@media (max-width: 640px) {
+  .docs-agent {
+    flex-wrap: wrap;
+  }
+  .docs-agent .hint {
+    flex-basis: calc(100% - 28px);
+  }
+  .docs-agent .button {
+    margin-left: 28px;
+  }
+}
+
+/* Phones: the mock server's address, Copy and "Use in environment" wrap instead of running off the screen. */
+@media (max-width: 640px) {
+  .mock-address {
+    flex-wrap: wrap;
+  }
+  .mock-address code {
+    flex-basis: 100%;
+    overflow-wrap: anywhere;
+  }
+
+  /* A script's inputs: one card per input, each field under its label, instead of a six-column table. */
+  .script-inputs,
+  .script-inputs tbody {
+    display: block;
+  }
+  .script-inputs thead {
+    display: none;
+  }
+  .script-inputs tr {
+    display: grid;
+    grid-template-columns: 84px 1fr;
+    align-items: center;
+    gap: 6px 10px;
+    position: relative;
+    padding: 10px 40px 10px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .script-inputs tr:last-child {
+    border-bottom: 0;
+  }
+  .script-inputs td {
+    display: contents;
+  }
+  .script-inputs td::before {
+    content: attr(data-label);
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .script-inputs td > * {
+    justify-self: start;
+  }
+  .script-inputs td > input:not([type="checkbox"]),
+  .script-inputs td > select {
+    justify-self: stretch;
+  }
+  /* Choices only matter for a choice input. */
+  .script-inputs td[data-label="Choices"]:has(> .muted) {
+    display: none;
+  }
+  .script-inputs td.script-input-remove::before {
+    content: none;
+  }
+  .script-inputs td.script-input-remove > .icon-button {
+    position: absolute;
+    top: 8px;
+    right: 6px;
+  }
+}
+
+/* Touch screens: the URL field scrolls sideways with a swipe; its scrollbar only takes room. */
+@media (pointer: coarse) {
+  .url .cm-scroller {
+    scrollbar-width: none;
+  }
+  .url .cm-scroller::-webkit-scrollbar {
+    display: none;
+  }
+}

@@ -1,4 +1,4 @@
-import { open } from "@tauri-apps/plugin-dialog";
+import { pickFile as pick } from "../files";
 import { useState } from "react";
 import { type BodyMode, type Draft, isGrpc, isTextMode, isWebSocket, toRequestFile } from "../draft";
 import { formatJsonc } from "../jsonc";
@@ -181,8 +181,8 @@ const BODY_MODES: { id: BodyMode; label: string }[] = [
 ];
 
 async function pickFile(): Promise<string | null> {
-  const path = await open({ multiple: false, directory: false });
-  if (typeof path !== "string") return null;
+  const path = await pick();
+  if (path === null) return null;
   const root = useStore.getState().workspace?.root;
   return root ? workspaceRelative(path, root) : path;
 }

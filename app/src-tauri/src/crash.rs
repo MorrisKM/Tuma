@@ -11,7 +11,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 const MAX_LEN: u64 = 512 * 1024;
 
 fn path() -> Option<PathBuf> {
-    Some(dirs::data_dir()?.join("dev.tuma.app").join("crash.log"))
+    Some(tuma_core::history::data_dir()?.join("crash.log"))
 }
 
 /// Appends one entry, stamped with the time in seconds since 1970 (UTC). Failing to write is ignored: this runs
