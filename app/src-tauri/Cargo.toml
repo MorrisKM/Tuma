@@ -22,7 +22,7 @@ dirs = "6"
 tuma-core.workspace = true
 tauri = { version = "2.12", features = [] }
 tauri-plugin-dialog = "2.8"
-tauri-plugin-updater = "=2.13.2"
+tauri-plugin-fs = "2.7"
 tokio = { workspace = true, features = ["sync"] }
 base64 = "0.23"
 handlebars = "6.4"
@@ -30,3 +30,7 @@ serde.workspace = true
 serde_json.workspace = true
 url = "2"
 notify = "8"
+
+# Phones update through their app store.
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tauri-plugin-updater = "=2.13.2"

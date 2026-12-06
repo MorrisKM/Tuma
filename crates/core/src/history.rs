@@ -30,11 +30,24 @@ pub struct Entry {
     pub source: Option<String>,
 }
 
+/// Where the host put the data folder, for systems without a standard one (Android and iOS, where each app has its
+/// own). See [`set_data_dir`].
+static HOST_DATA_DIR: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
+/// Tells the core where Tuma's data folder is, when the system has no standard one: the mobile app calls this at
+/// startup with its own app data folder. Only the first call counts.
+pub fn set_data_dir(dir: PathBuf) {
+    let _ = HOST_DATA_DIR.set(dir);
+}
+
 /// Tuma's data folder, for history and other per-machine state: Tauri's app data folder for the app's identifier, or
-/// `TUMA_DATA_DIR` when set.
+/// `TUMA_DATA_DIR` when set, or the folder given to [`set_data_dir`] on systems without a standard one.
 pub fn data_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("TUMA_DATA_DIR") {
         return Some(dir.into());
+    }
+    if let Some(dir) = HOST_DATA_DIR.get() {
+        return Some(dir.clone());
     }
     dirs::data_dir().map(|d| d.join("dev.tuma.app"))
 }

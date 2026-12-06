@@ -1,5 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
-import { save } from "@tauri-apps/plugin-dialog";
+import { saveFile } from "../files";
 import { Download, Gauge, Play, ShieldCheck, Square } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import * as api from "../api";
@@ -53,17 +53,19 @@ export function PerfView({ path }: { path: string }) {
   };
   const exportReport = async () => {
     if (!report) return;
-    const file = await save({
-      title: "Export the performance report",
-      defaultPath: `${name.split("/").pop()} performance.html`,
-      filters: [
-        { name: "HTML report", extensions: ["html"] },
-        { name: "JSON", extensions: ["json"] },
-      ],
-    });
-    if (!file) return;
     try {
-      await api.perfExport(report, file);
+      const file = await saveFile(
+        {
+          title: "Export the performance report",
+          defaultPath: `${name.split("/").pop()} performance.html`,
+          filters: [
+            { name: "HTML report", extensions: ["html"] },
+            { name: "JSON", extensions: ["json"] },
+          ],
+        },
+        (path) => api.perfExport(report, path),
+      );
+      if (!file) return;
       useStore.getState().notify({ tone: "info", text: `Saved the report to ${file}.` });
     } catch (e) {
       useStore.getState().notify({ tone: "error", text: String(e) });

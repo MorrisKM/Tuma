@@ -26,13 +26,14 @@ import { NewWorkspaceDialog } from "./components/NewWorkspaceDialog";
 import { SaveDialog } from "./components/SaveDialog";
 import { Sidebar } from "./components/Sidebar";
 import { SnippetDialog } from "./components/SnippetDialog";
+import { SelectMenu } from "./components/SelectMenu";
 import { Splitter } from "./components/Splitter";
 import { TabStrip } from "./components/TabStrip";
 import { TopBar } from "./components/TopBar";
 import { focusUrl } from "./components/UrlEditor";
 import { openSearchIn } from "./components/CodeEditor";
 import { VariablesEditor } from "./components/VariablesEditor";
-import { layout, useLayout } from "./layout";
+import { layout, useCompact, useLayout } from "./layout";
 import { consoleLog, grpcTarget, useStore } from "./store";
 import type { GrpcEvent, RunStep, SseEvent, WsEvent } from "./types";
 import { listen } from "@tauri-apps/api/event";
@@ -196,6 +197,7 @@ function App() {
       {paletteOpen && <CommandPalette />}
       {snippetOpen && <SnippetDialog />}
       {curlImport && <CurlImportDialog />}
+      <SelectMenu />
     </div>
   );
 }
@@ -258,7 +260,9 @@ function logStep(step: RunStep) {
 
 /** The request above the response, or beside it, with a handle between them. */
 function Panes() {
-  const { orientation, split } = useLayout();
+  const { split, orientation: chosen } = useLayout();
+  // A phone is too narrow for the response beside the request.
+  const orientation = useCompact() ? "stacked" : chosen;
   const box = useRef<HTMLDivElement>(null);
   const side = orientation === "side";
   const size = () => {
@@ -289,6 +293,7 @@ function Panes() {
 
 function StatusBar({ version, environment }: { version?: string; environment?: string | null }) {
   const { sidebarOpen, orientation, consoleOpen } = useLayout();
+  const compact = useCompact();
   const { unseen, unseenErrors } = useConsole();
   return (
     <footer className="statusbar">
@@ -300,14 +305,14 @@ function StatusBar({ version, environment }: { version?: string; environment?: s
       >
         <PanelLeft size={14} />
       </button>
-      <button
+      {!compact && <button
         className="status-button"
         onClick={layout.toggleOrientation}
         title={orientation === "stacked" ? "Put the response beside the request" : "Put the response below the request"}
         aria-label="Switch the layout"
       >
         {orientation === "stacked" ? <Columns2 size={14} /> : <Rows2 size={14} />}
-      </button>
+      </button>}
       <button
         className={`status-button labelled${consoleOpen ? " on" : ""}`}
         onClick={layout.toggleConsole}
@@ -339,7 +344,7 @@ function StatusBar({ version, environment }: { version?: string; environment?: s
             {environment ?? "No environment"}
           </span>
         )}
-        {version && <span>Tuma {version}</span>}
+        {version && <span className="status-version">Tuma {version}</span>}
       </span>
     </footer>
   );

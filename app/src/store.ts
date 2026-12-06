@@ -1,4 +1,5 @@
-import { ask, open as openDialog, save as saveDialog } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { pickFile, saveFile } from "./files";
 import { create } from "zustand";
 import * as api from "./api";
 import { cut, log } from "./console";
@@ -586,11 +587,10 @@ export const useStore = create<State>((set, get) => {
 
     importWorkspace: (from) =>
       attempt(async () => {
-        const source = await openDialog(
+        const source =
           from === "folder"
-            ? { directory: true, title: "Choose the workspace folder to import" }
-            : { title: "Choose a workspace .zip to import", filters: [{ name: "Workspace", extensions: ["zip"] }] },
-        );
+            ? await openDialog({ directory: true, title: "Choose the workspace folder to import" })
+            : await pickFile({ title: "Choose a workspace .zip to import", filters: [{ name: "Workspace", extensions: ["zip"] }] });
         if (typeof source !== "string") return;
         if (anyDirty() && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
         const workspace = await api.workspaceImport(source);
@@ -603,13 +603,16 @@ export const useStore = create<State>((set, get) => {
       attempt(async () => {
         const workspace = get().workspace;
         if (!workspace) return;
-        const file = await saveDialog({
-          title: "Export the workspace",
-          defaultPath: `${workspace.name}.zip`,
-          filters: [{ name: "Workspace", extensions: ["zip"] }],
-        });
+        let count = 0;
+        const file = await saveFile(
+          {
+            title: "Export the workspace",
+            defaultPath: `${workspace.name}.zip`,
+            filters: [{ name: "Workspace", extensions: ["zip"] }],
+          },
+          async (path) => (count = await api.workspaceExport(path)),
+        );
         if (!file) return;
-        const count = await api.workspaceExport(file);
         set({
           notice: {
             tone: "info",
@@ -866,7 +869,7 @@ export const useStore = create<State>((set, get) => {
           });
           return;
         }
-        const file = await openDialog({
+        const file = await pickFile({
           title:
             into === "environments"
               ? "Import environments: a Postman, Insomnia or Bruno export, or a JSON file of names and values"
@@ -913,13 +916,15 @@ export const useStore = create<State>((set, get) => {
 
     exportCollection: (path) =>
       attempt(async () => {
-        const file = await saveDialog({
-          title: "Export as a Postman collection",
-          defaultPath: `${path}.postman_collection.json`,
-          filters: [{ name: "Postman collection", extensions: ["json"] }],
-        });
+        const file = await saveFile(
+          {
+            title: "Export as a Postman collection",
+            defaultPath: `${path}.postman_collection.json`,
+            filters: [{ name: "Postman collection", extensions: ["json"] }],
+          },
+          (target) => api.exportPostman(path, target),
+        );
         if (!file) return;
-        await api.exportPostman(path, file);
         set({ notice: { tone: "info", text: `Exported "${path}" to ${file}.` } });
       }),
 

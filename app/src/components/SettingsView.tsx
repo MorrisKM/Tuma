@@ -1,4 +1,5 @@
 import { open as openDialog } from "@tauri-apps/plugin-dialog";
+import { canPickFolders, pickFile } from "../files";
 import {
   Check,
   Cookie,
@@ -63,8 +64,7 @@ export function SettingsView() {
   const setCert = (i: number, patch: Partial<CertificateSetting>) =>
     update({ clientCertificates: certs.map((c, j) => (j === i ? { ...c, ...patch } : c)) });
   const pick = async (title: string, extensions: string[]) => {
-    const file = await openDialog({ title, filters: [{ name: extensions.join(", "), extensions }] });
-    return typeof file === "string" ? file : null;
+    return pickFile({ title, filters: [{ name: extensions.join(", "), extensions }] });
   };
 
   const save = async () => {
@@ -528,9 +528,11 @@ function WorkspacesFolder() {
   return (
     <div className="cert-row">
       <span className="mono">{folder}</span>
-      <button className="button small" onClick={() => void change()}>
-        Change
-      </button>
+      {canPickFolders && (
+        <button className="button small" onClick={() => void change()}>
+          Change
+        </button>
+      )}
     </div>
   );
 }

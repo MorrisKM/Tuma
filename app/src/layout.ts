@@ -1,6 +1,7 @@
 // How the window is laid out: the sidebar's section and width, and how the request and response share the space.
 // Remembered on this machine only.
 
+import { useSyncExternalStore } from "react";
 import { create } from "zustand";
 
 export type Section = "collections" | "environments" | "history" | "mocks" | "scripts" | "shell";
@@ -66,6 +67,7 @@ export const layout = {
     );
   },
   open: (section: Section) => useLayout.setState({ section, sidebarOpen: true }),
+  close: () => useLayout.setState({ sidebarOpen: false }),
   toggleSidebar: () => useLayout.setState((s) => ({ sidebarOpen: !s.sidebarOpen })),
   setSidebarWidth: (width: number) =>
     useLayout.setState({
@@ -84,3 +86,19 @@ export const layout = {
   resetSplit: () => useLayout.setState({ split: defaults.split }),
   resetSidebar: () => useLayout.setState({ sidebarWidth: defaults.sidebarWidth }),
 };
+
+/** A phone-sized window: the sidebar becomes a drawer over the workbench, and the response always goes below. */
+const COMPACT = window.matchMedia("(max-width: 640px)");
+
+export const isCompact = () => COMPACT.matches;
+
+/** Whether the window is phone-sized, following it as it changes (a phone turned on its side, a desktop resized). */
+export function useCompact() {
+  return useSyncExternalStore(
+    (changed) => {
+      COMPACT.addEventListener("change", changed);
+      return () => COMPACT.removeEventListener("change", changed);
+    },
+    isCompact,
+  );
+}

@@ -1,4 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
+import { canPickFolders } from "../files";
 import { useEffect, useState } from "react";
 import * as api from "../api";
 import { useStore } from "../store";
@@ -48,9 +49,11 @@ export function NewWorkspaceDialog() {
         </div>
         <p className="hint">
           Created in <span className="mono">{folder ? `${folder}${sep}${name.trim() || "…"}` : "…"}</span>{" "}
-          <button type="button" className="link-button" onClick={() => void change()}>
-            Change folder
-          </button>
+          {canPickFolders && (
+            <button type="button" className="link-button" onClick={() => void change()}>
+              Change folder
+            </button>
+          )}
         </p>
         <p className="hint">
           A workspace is a folder of plain files: collections, requests and environments. Secret values stay in this

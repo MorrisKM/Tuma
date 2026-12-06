@@ -25,7 +25,6 @@ http-body-util = "0.1"
 hyper = { version = "1", features = ["client", "http1", "http2", "server"] }
 hyper-util = { version = "0.1", features = ["tokio"] }
 jsonschema = { version = "0.60", default-features = false }
-keyring = "4"
 md-5 = "0.11"
 mime_guess = "2"
 p12-keystore = "=0.3.2"
@@ -40,7 +39,6 @@ prost-reflect = { version = "0.16", features = ["serde"] }
 prost-types = "0.14"
 protox = "=0.9.1"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
-rustls-platform-verifier = "0.7"
 schemars = "1"
 serde.workspace = true
 serde-saphyr = "2"
@@ -58,6 +56,20 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 url = "2"
 uuid = { version = "1", features = ["v4"] }
 zip = { version = "=4.6.1", default-features = false, features = ["deflate-flate2"] }
+
+# The operating system's trust store on desktops. On Android it needs a Kotlin component and JNI setup the app does
+# not have yet, so certificates are checked against Mozilla's root list there instead.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+rustls-platform-verifier = "0.7"
+keyring = "4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+webpki-roots = "1"
+# rquickjs ships no prebuilt bindings for Android, so they are generated at build time (needs libclang).
+rquickjs = { version = "0.14", features = ["bindgen"] }
+# Secrets are encrypted with a key in the Android Keystore, reached through the app's Java VM (see secrets/android.rs).
+jni = "0.21"
+ndk-context = "0.1"
 
 [dev-dependencies]
 hyper = { version = "1", features = ["server", "http1", "http2"] }

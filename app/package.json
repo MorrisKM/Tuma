@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "tauri": "tauri",
-    "release": "node scripts/updater-config.mjs && tauri build --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.updater.conf.json"
+    "release": "node scripts/updater-config.mjs && tauri build --config src-tauri/tauri.release.conf.json --config src-tauri/tauri.updater.conf.json",
+    "android": "scripts/android.sh"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

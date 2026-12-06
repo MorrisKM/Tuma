@@ -98,8 +98,19 @@ fn remember(app: &tauri::AppHandle, root: Option<PathBuf>) {
     store(app, &settings);
 }
 
+/// `Documents/Tuma Workspaces`, or the home folder's if there is no Documents folder. On a phone, `Workspaces` in
+/// the app's own data folder: apps there have no shared Documents folder they can write to freely.
+#[cfg(mobile)]
+fn default_workspaces_dir(app: &tauri::AppHandle) -> PathBuf {
+    app.path()
+        .app_data_dir()
+        .unwrap_or_else(|_| PathBuf::from("."))
+        .join("Workspaces")
+}
+
 /// `Documents/Tuma Workspaces`, or the home folder's if there is no Documents folder.
-fn default_workspaces_dir() -> PathBuf {
+#[cfg(desktop)]
+fn default_workspaces_dir(_app: &tauri::AppHandle) -> PathBuf {
     dirs::document_dir()
         .or_else(dirs::home_dir)
         .unwrap_or_else(|| PathBuf::from("."))
@@ -109,7 +120,7 @@ fn default_workspaces_dir() -> PathBuf {
 fn workspaces_dir_of(app: &tauri::AppHandle) -> PathBuf {
     load(app)
         .workspaces_dir
-        .unwrap_or_else(default_workspaces_dir)
+        .unwrap_or_else(|| default_workspaces_dir(app))
 }
 
 /// Reopens the last workspace at startup, if there was one and it still exists.
@@ -191,7 +202,7 @@ pub fn workspaces_dir_set(app: tauri::AppHandle, folder: PathBuf) -> Result<()> 
     std::fs::create_dir_all(&folder)
         .map_err(|e| format!("could not create {}: {e}", folder.display()))?;
     let mut settings = load(&app);
-    settings.workspaces_dir = (folder != default_workspaces_dir()).then_some(folder);
+    settings.workspaces_dir = (folder != default_workspaces_dir(&app)).then_some(folder);
     store(&app, &settings);
     Ok(())
 }

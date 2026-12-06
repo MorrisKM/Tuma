@@ -1,4 +1,5 @@
-import { ask, open as openDialog, save } from "@tauri-apps/plugin-dialog";
+import { ask, open as openDialog } from "@tauri-apps/plugin-dialog";
+import { canPickFolders, saveFile as saveTo } from "../files";
 import { Download, Eraser, FolderOpen, Play, Plus, Save, Square, Trash2, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as api from "../api";
@@ -266,10 +267,12 @@ export function ScriptView({ name }: { name: string }) {
                     spellCheck={false}
                     onChange={(e) => change({ cwd: e.target.value })}
                   />
-                  <button className="button small" onClick={() => void browse()}>
-                    <FolderOpen size={13} />
-                    Choose…
-                  </button>
+                  {canPickFolders && (
+                    <button className="button small" onClick={() => void browse()}>
+                      <FolderOpen size={13} />
+                      Choose…
+                    </button>
+                  )}
                 </span>
               </div>
               <h3 className="script-heading">Environment variables</h3>
@@ -325,7 +328,7 @@ export function ScriptView({ name }: { name: string }) {
               <tbody>
                 {inputs.map((input, i) => (
                   <tr key={i}>
-                    <td>
+                    <td data-label="Name">
                       <input
                         className="mono"
                         value={input.name}
@@ -335,7 +338,7 @@ export function ScriptView({ name }: { name: string }) {
                         onChange={(e) => setInput(i, { name: e.target.value })}
                       />
                     </td>
-                    <td>
+                    <td data-label="Type">
                       <select
                         value={input.type ?? "text"}
                         aria-label="Input type"
@@ -348,7 +351,7 @@ export function ScriptView({ name }: { name: string }) {
                         ))}
                       </select>
                     </td>
-                    <td>
+                    <td data-label="Default">
                       {input.type === "boolean" ? (
                         <input
                           type="checkbox"
@@ -365,7 +368,7 @@ export function ScriptView({ name }: { name: string }) {
                       )}
                     </td>
                     {shell && (
-                      <td>
+                      <td data-label="Argument">
                         <input
                           className="mono"
                           value={input.arg ?? ""}
@@ -376,7 +379,7 @@ export function ScriptView({ name }: { name: string }) {
                         />
                       </td>
                     )}
-                    <td>
+                    <td data-label="Choices">
                       {input.type === "choice" ? (
                         <input
                           value={(input.options ?? []).join(", ")}
@@ -390,7 +393,7 @@ export function ScriptView({ name }: { name: string }) {
                         <span className="muted small">—</span>
                       )}
                     </td>
-                    <td>
+                    <td className="script-input-remove">
                       <button
                         className="icon-button"
                         aria-label="Remove input"
@@ -456,10 +459,11 @@ function RunPanel({
   const value = (input: api.ScriptInput) => values[input.name] ?? input.default ?? "";
   const set = (input: api.ScriptInput, v: string) => setValues({ ...values, [input.name]: v });
   const saveFile = async (file: { name: string; content: string }) => {
-    const target = await save({ title: "Save the file", defaultPath: file.name });
-    if (!target) return;
     try {
-      await api.scriptSaveFile(target, file.content);
+      const target = await saveTo({ title: "Save the file", defaultPath: file.name }, (path) =>
+        api.scriptSaveFile(path, file.content),
+      );
+      if (!target) return;
       notify({ tone: "info", text: `Saved ${target}.` });
     } catch (e) {
       notify({ tone: "error", text: String(e) });

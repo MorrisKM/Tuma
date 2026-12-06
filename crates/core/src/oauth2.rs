@@ -539,6 +539,13 @@ async fn wait_for_redirect(
 }
 
 /// Opens a URL in the default browser.
+#[cfg(target_os = "android")]
+pub fn open_in_browser(url: &str) -> std::io::Result<()> {
+    crate::android::open_url(url).map_err(std::io::Error::other)
+}
+
+/// Opens a URL in the default browser.
+#[cfg(not(target_os = "android"))]
 pub fn open_in_browser(url: &str) -> std::io::Result<()> {
     let mut command = if cfg!(target_os = "macos") {
         std::process::Command::new("open")

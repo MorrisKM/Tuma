@@ -1,5 +1,9 @@
 //! Secret variable values live in the OS keychain (macOS Keychain, Windows Credential Manager, the Secret Service on
-//! Linux), never in workspace files, so committing a workspace is safe.
+//! Linux; on Android, values encrypted with a key in the Android Keystore), never in workspace files, so committing a
+//! workspace is safe.
+
+#[cfg(target_os = "android")]
+mod android;
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -15,8 +19,10 @@ pub trait SecretStore: Send + Sync {
 /// The OS keychain. Every entry is under the service name `tuma`.
 pub struct Keychain;
 
+#[cfg(not(target_os = "android"))]
 const SERVICE: &str = "tuma";
 
+#[cfg(not(target_os = "android"))]
 impl SecretStore for Keychain {
     fn get(&self, key: &str) -> Result<Option<String>, String> {
         match keyring::Entry::new(SERVICE, key).and_then(|e| e.get_password()) {
@@ -37,6 +43,21 @@ impl SecretStore for Keychain {
             Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
             Err(e) => Err(e.to_string()),
         }
+    }
+}
+
+#[cfg(target_os = "android")]
+impl SecretStore for Keychain {
+    fn get(&self, key: &str) -> Result<Option<String>, String> {
+        android::get(key)
+    }
+
+    fn set(&self, key: &str, value: &str) -> Result<(), String> {
+        android::set(key, value)
+    }
+
+    fn delete(&self, key: &str) -> Result<(), String> {
+        android::delete(key)
     }
 }
 
