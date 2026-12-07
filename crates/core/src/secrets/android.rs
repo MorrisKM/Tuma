@@ -11,8 +11,8 @@ use std::sync::Mutex;
 
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
-use jni::objects::{JByteArray, JObject, JValue};
 use jni::JNIEnv;
+use jni::objects::{JByteArray, JObject, JValue};
 
 use crate::android::with_env;
 

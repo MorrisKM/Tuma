@@ -6,10 +6,16 @@ use jni::{AttachGuard, JNIEnv, JavaVM};
 
 /// Runs `f` with a JNI environment on this thread. `doing` names the work for the error message, such as
 /// "the Android Keystore refused".
-pub(crate) fn with_env<T>(doing: &str, f: impl FnOnce(&mut JNIEnv) -> jni::errors::Result<T>) -> Result<T, String> {
+pub(crate) fn with_env<T>(
+    doing: &str,
+    f: impl FnOnce(&mut JNIEnv) -> jni::errors::Result<T>,
+) -> Result<T, String> {
     let context = ndk_context::android_context();
-    let vm = unsafe { JavaVM::from_raw(context.vm().cast()) }.map_err(|e| format!("no Java VM: {e}"))?;
-    let mut env: AttachGuard = vm.attach_current_thread().map_err(|e| format!("{doing}: {e}"))?;
+    let vm =
+        unsafe { JavaVM::from_raw(context.vm().cast()) }.map_err(|e| format!("no Java VM: {e}"))?;
+    let mut env: AttachGuard = vm
+        .attach_current_thread()
+        .map_err(|e| format!("{doing}: {e}"))?;
     let result = env.with_local_frame(32, |env| f(env));
     result.map_err(|e| {
         let detail = exception_message(&mut env).unwrap_or_else(|| e.to_string());
@@ -38,7 +44,12 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
         let context = unsafe { JObject::from_raw(ndk_context::android_context().context().cast()) };
         let url = env.new_string(url)?;
         let uri = env
-            .call_static_method("android/net/Uri", "parse", "(Ljava/lang/String;)Landroid/net/Uri;", &[(&url).into()])?
+            .call_static_method(
+                "android/net/Uri",
+                "parse",
+                "(Ljava/lang/String;)Landroid/net/Uri;",
+                &[(&url).into()],
+            )?
             .l()?;
         let action = env.new_string("android.intent.action.VIEW")?;
         let intent = env.new_object(
@@ -47,8 +58,18 @@ pub(crate) fn open_url(url: &str) -> Result<(), String> {
             &[(&action).into(), (&uri).into()],
         )?;
         // `Intent.FLAG_ACTIVITY_NEW_TASK`: the Context need not be an Activity.
-        env.call_method(&intent, "addFlags", "(I)Landroid/content/Intent;", &[0x1000_0000_i32.into()])?;
-        env.call_method(&context, "startActivity", "(Landroid/content/Intent;)V", &[(&intent).into()])?;
+        env.call_method(
+            &intent,
+            "addFlags",
+            "(I)Landroid/content/Intent;",
+            &[0x1000_0000_i32.into()],
+        )?;
+        env.call_method(
+            &context,
+            "startActivity",
+            "(Landroid/content/Intent;)V",
+            &[(&intent).into()],
+        )?;
         Ok(())
     })
 }
