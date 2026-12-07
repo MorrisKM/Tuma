@@ -391,6 +391,23 @@ pnpm tauri dev     <span class="c"># run with hot reload</span>
 pnpm tauri build   <span class="c"># build installers for your system</span><button class="copy">Copy</button></div>
         </section>
 
+        <section id="android" data-group="Getting started">
+          <h2><a href="#android">Android</a></h2>
+          <p>Tuma also runs on Android phones, from the same code as the desktop app. Requests, collections, environments, scripts, checks, the runner, performance tests, mock servers, OAuth and every import and export all work, with layouts made for a small touch screen.</p>
+          <p>There is no Android download in the releases yet, so build the APK yourself. Besides what <a href="#install">building from source</a> needs, you need the Android SDK and NDK, a JDK 17 and libclang (see Tauri's <a href="https://tauri.app/start/prerequisites/#android">Android setup</a>). Then:</p>
+          <div class="code">cd Tuma/app
+scripts/android-apk.sh   <span class="c"># builds and signs an APK for arm64 phones, and prints where it is</span><button class="copy">Copy</button></div>
+          <p>Copy <code>Tuma-<span data-version>1.6.0</span>-android.apk</code> to your phone and open it. The first time, Android asks you to allow installs from the app you opened it with, such as Files or Chrome. To try changes on a phone plugged in over USB, run <code>scripts/android.sh dev</code>.</p>
+          <div class="note warn">The APK is signed with your computer's Android debug key. That's fine for your own phones, and a newer build installs over an older one and keeps your workspaces. It isn't fit for the Play Store or for handing out: those need a release key of your own.</div>
+          <h3>How it differs on a phone</h3>
+          <ul>
+            <li><b>Workspaces</b> live in the app's own storage, since Android has no folder picker for apps. To move one between your phone and computer, export it as a zip and import it on the other side (see <a href="#import">Import and export</a>).</li>
+            <li><b>Secrets</b> are encrypted with a key held in the Android Keystore, in place of the OS keychain.</li>
+            <li><b>OAuth</b> sign-in opens your browser, and the redirect comes back to Tuma.</li>
+            <li><b>The sidebar</b> is a drawer: open it with the sidebar button at the left of the bottom bar. Opening a request from it closes it again.</li>
+          </ul>
+        </section>
+
         <section id="first-request" data-group="Getting started">
           <h2><a href="#first-request">Your first request</a></h2>
           <ol>
@@ -440,7 +457,7 @@ pnpm tauri build   <span class="c"># build installers for your system</span><but
           <div class="code"><span class="c"># environments/staging.yaml</span>
 <span class="k">variables</span>:
   - { name: baseUrl, value: https://staging.example.com }
-  - { name: apiKey, secret: true }   <span class="c"># the value is in the OS keychain, not the file</span></div>
+  - { name: apiKey, secret: true }   <span class="c"># the value is in the OS keychain (the Android Keystore on a phone), not the file</span></div>
           <p>Variables come from the environment, the collection and its folders; the closest one wins. Values set by scripts with <code>pm.environment.set</code> are kept on this computer, in Tuma's data folder, so a login token never ends up in git.</p>
           <h3>Dynamic variables</h3>
           <table>
