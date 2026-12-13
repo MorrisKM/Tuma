@@ -370,16 +370,16 @@
             <tr><th>System</th><th>File</th><th>How</th></tr>
             <tr><td>Windows</td><td><code>-setup.exe</code> or <code>.msi</code></td><td>Run it. Your workspaces are kept when you install a newer version.</td></tr>
             <tr><td>macOS</td><td><code>.dmg</code></td><td>Open it and drag Tuma to Applications. Apple Silicon (<code>aarch64</code>) or Intel (<code>x64</code>). It isn't signed by Apple yet, so the first time macOS blocks it: open System Settings → Privacy &amp; Security and click Open Anyway.</td></tr>
-            <tr><td>Debian, Ubuntu</td><td><code>.deb</code> (x64 or arm64)</td><td><code>sudo apt install ./Tuma_<span data-version>1.6.0</span>_amd64.deb</code></td></tr>
-            <tr><td>Fedora, openSUSE</td><td><code>.rpm</code></td><td><code>sudo dnf install ./Tuma-<span data-version>1.6.0</span>-1.x86_64.rpm</code></td></tr>
+            <tr><td>Debian, Ubuntu</td><td><code>.deb</code> (x64 or arm64)</td><td><code>sudo apt install ./Tuma_<span data-version>1.7.0</span>_amd64.deb</code></td></tr>
+            <tr><td>Fedora, openSUSE</td><td><code>.rpm</code></td><td><code>sudo dnf install ./Tuma-<span data-version>1.7.0</span>-1.x86_64.rpm</code></td></tr>
             <tr><td>Any Linux</td><td><code>.AppImage</code></td><td><code>chmod +x Tuma_*.AppImage</code>, then run it.</td></tr>
           </table>
           <div class="note warn">With <code>apt</code>, write <code>./</code> in front of the file name. Without it, apt looks for a package of that name in its repositories and fails with "Unsupported file given on commandline".</div>
           <p>Homebrew and winget packages are coming.</p>
           <h3>The tuma command</h3>
           <p>Every package includes the <code>tuma</code> command (the CLI and MCP server). For a machine without the app, such as a server or CI, it is also its own download in the <a href="index.html#download">download section</a> or the <a data-repo-path="/releases" href="https://github.com/MorrisKM/Tuma/releases">GitHub releases</a>, for Linux (x64, arm64), macOS (Apple Silicon, Intel) and Windows. Unpack it and put <code>tuma</code> on your PATH:</p>
-          <div class="code">tar xzf tuma-<span data-version>1.6.0</span>-x86_64-unknown-linux-gnu.tar.gz
-sudo mv tuma-<span data-version>1.6.0</span>-x86_64-unknown-linux-gnu/tuma /usr/local/bin/
+          <div class="code">tar xzf tuma-<span data-version>1.7.0</span>-x86_64-unknown-linux-gnu.tar.gz
+sudo mv tuma-<span data-version>1.7.0</span>-x86_64-unknown-linux-gnu/tuma /usr/local/bin/
 tuma --version<button class="copy">Copy</button></div>
           <p>Or build it from source with <code>cargo install --path crates/cli</code>.</p>
           <h3>Build from source</h3>
@@ -397,7 +397,7 @@ pnpm tauri build   <span class="c"># build installers for your system</span><but
           <p>There is no Android download in the releases yet, so build the APK yourself. Besides what <a href="#install">building from source</a> needs, you need the Android SDK and NDK, a JDK 17 and libclang (see Tauri's <a href="https://tauri.app/start/prerequisites/#android">Android setup</a>). Then:</p>
           <div class="code">cd Tuma/app
 scripts/android-apk.sh   <span class="c"># builds and signs an APK for arm64 phones, and prints where it is</span><button class="copy">Copy</button></div>
-          <p>Copy <code>Tuma-<span data-version>1.6.0</span>-android.apk</code> to your phone and open it. The first time, Android asks you to allow installs from the app you opened it with, such as Files or Chrome. To try changes on a phone plugged in over USB, run <code>scripts/android.sh dev</code>.</p>
+          <p>Copy <code>Tuma-<span data-version>1.7.0</span>-android.apk</code> to your phone and open it. The first time, Android asks you to allow installs from the app you opened it with, such as Files or Chrome. To try changes on a phone plugged in over USB, run <code>scripts/android.sh dev</code>.</p>
           <div class="note warn">The APK is signed with your computer's Android debug key. That's fine for your own phones, and a newer build installs over an older one and keeps your workspaces. It isn't fit for the Play Store or for handing out: those need a release key of your own.</div>
           <h3>How it differs on a phone</h3>
           <ul>
@@ -416,6 +416,7 @@ scripts/android-apk.sh   <span class="c"># builds and signs an APK for arm64 pho
             <li>Press <kbd>Ctrl</kbd> <kbd>Enter</kbd> to send it. The response shows its status, time, size, headers, cookies and body.</li>
             <li>Press <kbd>Ctrl</kbd> <kbd>S</kbd> to save it into a collection. It's now a file in your workspace.</li>
           </ol>
+          <p>To stop pressing <kbd>Ctrl</kbd> <kbd>S</kbd>, turn on <b>Auto-save</b> in Settings → Saving. Changes to saved requests, environments and folder settings are then saved a moment after you stop typing, and closing a tab saves it instead of asking. A new request still needs one <kbd>Ctrl</kbd> <kbd>S</kbd>, to choose where it goes.</p>
           <div class="note">On macOS, use <kbd>⌘</kbd> wherever these docs say <kbd>Ctrl</kbd>.</div>
         </section>
 
@@ -570,6 +571,7 @@ pm.test("creates the user", () => {
           <p>Generate docs for a request, folder, collection or the whole workspace as OpenAPI 3.1 (YAML or JSON), Markdown or a standalone HTML page. Descriptions and saved examples make them complete; secret values are never included.</p>
           <div class="code">tuma docs "Users API" -o openapi.yaml   <span class="c"># the format comes from the extension</span>
 tuma docs "Users API" -o api.html<button class="copy">Copy</button></div>
+          <p>The HTML page shows each HTTP request with code samples in cURL, JavaScript and Python, and a <b>Try it</b> form that sends it from the browser and shows the response. Enter the base URL to send to at the top of the page. A mock server works well here: <code>tuma mock</code> accepts calls from web pages, while many real APIs refuse them (CORS). Credentials appear in the samples as placeholders such as <code>&lt;token&gt;</code>, and a token typed into the form stays in that browser tab.</p>
         </section>
 
         <section id="import" data-group="Share">
