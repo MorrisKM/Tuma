@@ -188,4 +188,31 @@ fn markdown_and_html_describe_every_request() {
     assert!(html.contains("<h3>Get order</h3>"));
     assert!(!html.contains("Create order"), "only the request asked for");
     assert!(html.contains("ada@example.com"));
+
+    // Code samples and a "Try it" form beside each HTTP request, with placeholders for credentials.
+    let html = docs::generate(&w, None, Some("Production"), Format::Html, &secrets)
+        .unwrap()
+        .text;
+    assert!(
+        !html.contains("very-secret") && !html.contains("live-123"),
+        "secrets leaked"
+    );
+    assert!(
+        html.contains("curl 'https://api.shop.example/orders/{id}?expand=items'"),
+        "{html}"
+    );
+    assert!(html.contains("Authorization: Bearer &lt;token&gt;"));
+    assert!(html.contains("X-Api-Key: &lt;X-Api-Key&gt;"));
+    assert!(html.contains("await fetch(") && html.contains("import requests"));
+    assert!(html.contains(r#"data-path="/orders/{id}""#));
+    assert!(html.contains(r#"data-kind="path" data-name="id""#));
+    assert!(
+        html.contains(r#"id="base" type="url" list="servers" value="https://api.shop.example""#)
+    );
+    // The JSON body's comment is gone from the sample too.
+    assert!(!html.contains("the product"));
+    // WebSocket requests get neither.
+    let live = html.split(r#"<h3>Live prices</h3>"#).nth(1).unwrap();
+    let live = live.split("</section>").next().unwrap();
+    assert!(!live.contains("Try it") && !live.contains("curl"));
 }

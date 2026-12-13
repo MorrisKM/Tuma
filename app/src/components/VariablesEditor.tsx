@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import * as api from "../api";
 import { useStore } from "../store";
 import type { VariableValue } from "../types";
+import { useAutoSave } from "./AutoSave";
 import { EditableName } from "./ui";
 import { VariableTable } from "./VariableTable";
 
@@ -22,10 +23,9 @@ export function VariablesEditor({ environment }: { environment: string | null })
     }, fail);
   }, [environment]);
 
-  if (!variables) return null;
-  const dirty = JSON.stringify(variables) !== saved;
-
+  const dirty = variables !== null && JSON.stringify(variables) !== saved;
   const save = async () => {
+    if (!variables) return;
     try {
       await (environment === null ? api.globalsWrite(variables) : api.environmentWrite(environment, variables));
       setSaved(JSON.stringify(variables));
@@ -35,6 +35,9 @@ export function VariablesEditor({ environment }: { environment: string | null })
       fail(e);
     }
   };
+  useAutoSave(JSON.stringify(variables), dirty, save);
+  if (!variables) return null;
+
   const rename = async (newName: string) => {
     if (!environment || !newName.trim() || newName === environment) return;
     try {

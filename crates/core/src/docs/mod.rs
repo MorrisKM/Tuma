@@ -10,6 +10,7 @@
 mod html;
 mod markdown;
 mod openapi;
+pub mod samples;
 
 use serde_json::{Map, Value, json};
 
@@ -82,6 +83,8 @@ pub struct Endpoint {
     pub path: String,
     /// The URL as written in the request.
     pub url: String,
+    /// The base URL, resolved as in [`Api::servers`]; empty when the request's URL has none.
+    pub server: String,
     pub description: String,
     pub path_params: Vec<Param>,
     pub query: Vec<Param>,
@@ -108,6 +111,17 @@ pub struct Payload {
     pub example: String,
     /// Inferred from a JSON example.
     pub schema: Option<Value>,
+    /// For a form (URL-encoded or multipart): its fields, in order. Empty for other bodies.
+    pub fields: Vec<Field>,
+}
+
+/// A form field.
+#[derive(Debug, Clone)]
+pub struct Field {
+    pub name: String,
+    /// Empty for a file.
+    pub value: String,
+    pub file: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -253,7 +267,18 @@ pub fn build(
     }
     groups.retain(|g| !g.endpoints.is_empty());
     api.groups = groups;
-    api.servers = servers(workspace, &api, scope, environment, secrets);
+    let bases = servers(workspace, &api, scope, environment, secrets);
+    for e in api.groups.iter_mut().flat_map(|g| &mut g.endpoints) {
+        let (base, ..) = split_url(&e.url);
+        if let Some((_, resolved)) = bases.iter().find(|(raw, _)| *raw == base) {
+            e.server = resolved.clone();
+        }
+    }
+    for (_, resolved) in bases {
+        if !api.servers.contains(&resolved) {
+            api.servers.push(resolved);
+        }
+    }
     Ok(api)
 }
 
@@ -370,6 +395,7 @@ fn endpoint(workspace: &Workspace, node: &Node, file: &RequestFile) -> Result<En
         },
         path,
         url: file.url.clone(),
+        server: String::new(),
         description: file.description.clone(),
         path_params,
         query,
@@ -420,6 +446,15 @@ fn request_body(file: &RequestFile) -> Option<Payload> {
                 content_type: "application/x-www-form-urlencoded".into(),
                 example,
                 schema: Some(json!({ "type": "object", "properties": properties })),
+                fields: fields
+                    .iter()
+                    .filter(|f| f.enabled)
+                    .map(|f| Field {
+                        name: f.name.clone(),
+                        value: f.value.clone(),
+                        file: false,
+                    })
+                    .collect(),
             })
         }
         Body::Multipart { parts } => {
@@ -445,6 +480,19 @@ fn request_body(file: &RequestFile) -> Option<Payload> {
                 content_type: "multipart/form-data".into(),
                 example,
                 schema: Some(json!({ "type": "object", "properties": properties })),
+                fields: parts
+                    .iter()
+                    .filter(|p| p.enabled)
+                    .map(|p| Field {
+                        name: p.name.clone(),
+                        value: if p.file {
+                            String::new()
+                        } else {
+                            p.value.clone()
+                        },
+                        file: p.file,
+                    })
+                    .collect(),
             })
         }
         Body::Graphql {
@@ -457,6 +505,7 @@ fn request_body(file: &RequestFile) -> Option<Payload> {
                 content_type: "application/json".into(),
                 schema: Some(infer(&example)),
                 example: serde_json::to_string_pretty(&example).unwrap_or_default(),
+                fields: Vec::new(),
             })
         }
         Body::File {
@@ -467,6 +516,7 @@ fn request_body(file: &RequestFile) -> Option<Payload> {
                 .unwrap_or_else(|| "application/octet-stream".into()),
             example: "(a file)".into(),
             schema: Some(json!({ "type": "string", "format": "binary" })),
+            fields: Vec::new(),
         }),
     }
 }
@@ -490,12 +540,14 @@ fn payload(content_type: &str, content: &str) -> Payload {
                 },
                 example: serde_json::to_string_pretty(&value).unwrap_or_default(),
                 schema: Some(infer(&value)),
+                fields: Vec::new(),
             }
         }
         _ => Payload {
             content_type,
             example: content.to_string(),
             schema: None,
+            fields: Vec::new(),
         },
     }
 }
@@ -596,15 +648,15 @@ pub fn split_url(url: &str) -> (String, String, Vec<Param>, Vec<Param>) {
     (base, path, params, query)
 }
 
-/// The base URLs used, each with its `{{variables}}` filled in where the environment or the collection gives a value
-/// that is not secret.
+/// The base URLs used, as written and with their `{{variables}}` filled in where the environment or the collection
+/// gives a value that is not secret.
 fn servers(
     workspace: &Workspace,
     api: &Api,
     scope: Option<&str>,
     environment: Option<&str>,
     secrets: &dyn SecretStore,
-) -> Vec<String> {
+) -> Vec<(String, String)> {
     let mut bases: Vec<String> = Vec::new();
     for e in api
         .groups
@@ -625,17 +677,16 @@ fn servers(
     let vars = workspace
         .variables_in_scope(probe.as_deref(), environment, secrets)
         .unwrap_or_default();
-    let mut out: Vec<String> = Vec::new();
-    for base in bases {
-        let mut resolved = base.clone();
-        for v in vars.iter().filter(|v| !v.secret && !v.value.is_empty()) {
-            resolved = resolved.replace(&format!("{{{{{}}}}}", v.name), &v.value);
-        }
-        if !out.contains(&resolved) {
-            out.push(resolved);
-        }
-    }
-    out
+    bases
+        .into_iter()
+        .map(|base| {
+            let mut resolved = base.clone();
+            for v in vars.iter().filter(|v| !v.secret && !v.value.is_empty()) {
+                resolved = resolved.replace(&format!("{{{{{}}}}}", v.name), &v.value);
+            }
+            (base, resolved)
+        })
+        .collect()
 }
 
 fn first_request(nodes: &[Node], scope: Option<&str>) -> Option<String> {

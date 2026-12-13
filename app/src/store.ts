@@ -131,6 +131,10 @@ interface State {
   scope: VariableHint[];
   /** Shows the "save to" dialog for a request that is not saved yet. */
   savingAs: boolean;
+  /** Saves requests, environments and folder settings by themselves, a moment after each change. Remembered on this
+   * machine. A request that was never saved still needs Save, to choose where it goes. */
+  autoSave: boolean;
+  setAutoSave: (on: boolean) => void;
   /** The path of the tree item being renamed. */
   renaming: string | null;
   paletteOpen: boolean;
@@ -271,6 +275,23 @@ function storeEnvironment(root: string, name: string | null) {
     else localStorage.removeItem(envKey(root));
   } catch {
     // Not being remembered is fine.
+  }
+}
+
+// Auto-save is a setting of this machine, like the theme.
+const AUTO_SAVE_KEY = "tuma.autoSave";
+function loadAutoSave(): boolean {
+  try {
+    return localStorage.getItem(AUTO_SAVE_KEY) === "on";
+  } catch {
+    return false;
+  }
+}
+function storeAutoSave(on: boolean) {
+  try {
+    localStorage.setItem(AUTO_SAVE_KEY, on ? "on" : "off");
+  } catch {
+    // Not remembered; it still applies now.
   }
 }
 
@@ -418,6 +439,11 @@ export const useStore = create<State>((set, get) => {
   };
 
   const anyDirty = () => get().allTabs().some(tabDirty);
+  /** Whether unsaved changes would be lost, after auto-saving what can be. */
+  const anyDirtyAfterAutoSave = async () => {
+    if (get().autoSave) await flushAutoSave();
+    return anyDirty();
+  };
 
   const setWorkspace = async (workspace: WorkspaceInfo | null) => {
     const environment = workspace ? loadEnvironment(workspace.root) : null;
@@ -453,6 +479,13 @@ export const useStore = create<State>((set, get) => {
     generation: 0,
     scope: [],
     savingAs: false,
+    autoSave: loadAutoSave(),
+    setAutoSave: (on) => {
+      storeAutoSave(on);
+      set({ autoSave: on });
+      // Turning it on saves what is waiting.
+      if (on) void flushAutoSave();
+    },
     renaming: null,
     paletteOpen: false,
     creatingWorkspace: false,
@@ -548,7 +581,7 @@ export const useStore = create<State>((set, get) => {
       attempt(async () => {
         const root = await openDialog({ directory: true, title: "Open or create a workspace folder" });
         if (typeof root !== "string") return;
-        if (anyDirty() && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
+        if ((await anyDirtyAfterAutoSave()) && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
         let workspace: WorkspaceInfo;
         try {
           workspace = await api.workspaceOpen(root);
@@ -569,7 +602,7 @@ export const useStore = create<State>((set, get) => {
     switchWorkspace: (root) =>
       attempt(async () => {
         if (root === get().workspace?.root) return;
-        if (anyDirty() && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
+        if ((await anyDirtyAfterAutoSave()) && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
         const workspace = await api.workspaceOpen(root);
         resetTabs();
         await setWorkspace(workspace);
@@ -577,7 +610,7 @@ export const useStore = create<State>((set, get) => {
 
     newWorkspace: (name) =>
       attempt(async () => {
-        if (anyDirty() && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
+        if ((await anyDirtyAfterAutoSave()) && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
         const workspace = await api.workspaceNew(name);
         set({ creatingWorkspace: false });
         resetTabs();
@@ -592,7 +625,7 @@ export const useStore = create<State>((set, get) => {
             ? await openDialog({ directory: true, title: "Choose the workspace folder to import" })
             : await pickFile({ title: "Choose a workspace .zip to import", filters: [{ name: "Workspace", extensions: ["zip"] }] });
         if (typeof source !== "string") return;
-        if (anyDirty() && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
+        if ((await anyDirtyAfterAutoSave()) && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
         const workspace = await api.workspaceImport(source);
         resetTabs();
         await setWorkspace(workspace);
@@ -623,7 +656,7 @@ export const useStore = create<State>((set, get) => {
 
     closeWorkspace: () =>
       attempt(async () => {
-        if (anyDirty() && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
+        if ((await anyDirtyAfterAutoSave()) && !(await ask_("Some open requests have unsaved changes. Discard them?"))) return;
         await api.workspaceClose();
         resetTabs();
         await setWorkspace(null);
@@ -704,7 +737,8 @@ export const useStore = create<State>((set, get) => {
         const index = tabs.findIndex((t) => t.id === id);
         const tab = tabs[index];
         if (!tab) return;
-        if (tabDirty(tab) && !(await ask_(`"${tab.draft.name}" has unsaved changes. Discard them?`))) return;
+        if (get().autoSave && tab.draft.path) await autoSaveTab(id);
+        if (tabDirty(get().allTabs().find((t) => t.id === id) ?? tab) && !(await ask_(`"${tab.draft.name}" has unsaved changes. Discard them?`))) return;
         if (tab.sending) void api.cancelRequest(tab.sending);
         if (get().sockets[id]?.status === "open") void api.wsClose(id);
         if (get().calls[id]?.status === "open") void api.grpcCancel(id);
@@ -1047,6 +1081,64 @@ export const useStore = create<State>((set, get) => {
 
     notify: (notice) => set({ notice }),
   };
+});
+
+// Auto-save: a request is written a moment after its last change, from whichever tab it is in by then. Writes for one
+// tab run one after another. Requests never saved have no file yet, so they wait for Save.
+const AUTO_SAVE_DELAY = 700;
+const autoSaveTimers = new Map<string, ReturnType<typeof setTimeout>>();
+const autoSaveWrites = new Map<string, Promise<void>>();
+
+function autoSaveTab(id: string): Promise<void> {
+  const timer = autoSaveTimers.get(id);
+  if (timer) {
+    clearTimeout(timer);
+    autoSaveTimers.delete(id);
+  }
+  const write = (autoSaveWrites.get(id) ?? Promise.resolve()).then(async () => {
+    const s = useStore.getState();
+    if (!s.autoSave || !s.workspace) return;
+    const tab = s.allTabs().find((t) => t.id === id);
+    // A deleted request's tab loses its path, so it is never written back.
+    if (!tab?.draft.path || !tabDirty(tab)) return;
+    const written = snapshot(tab.draft);
+    try {
+      await api.requestWrite(tab.draft.path, toRequestFile(tab.draft));
+    } catch (e) {
+      useStore.setState({ notice: { tone: "error", text: `Couldn't auto-save "${tab.draft.name}": ${message(e)}` } });
+      return;
+    }
+    // The tab may have become active, or stopped being, while writing.
+    if (useStore.getState().activeTab === id) useStore.setState({ saved: written, preview: false });
+    else
+      useStore.setState((now) => ({
+        tabs: now.tabs.map((t) => (t.id === id ? { ...t, saved: written, preview: false } : t)),
+      }));
+    await useStore.getState().refresh();
+  });
+  autoSaveWrites.set(id, write);
+  return write;
+}
+
+/** Saves every open request with unsaved changes that has a file, now. */
+function flushAutoSave(): Promise<void> {
+  return Promise.all(
+    useStore
+      .getState()
+      .allTabs()
+      .filter((t) => t.draft.path && tabDirty(t))
+      .map((t) => autoSaveTab(t.id)),
+  ).then(() => undefined);
+}
+
+useStore.subscribe((s, prev) => {
+  if (!s.autoSave || s.draft === prev.draft) return;
+  const id = s.activeTab;
+  clearTimeout(autoSaveTimers.get(id));
+  autoSaveTimers.set(
+    id,
+    setTimeout(() => void autoSaveTab(id), AUTO_SAVE_DELAY),
+  );
 });
 
 /** Adds to the console, counting it as unseen when the console is closed. */

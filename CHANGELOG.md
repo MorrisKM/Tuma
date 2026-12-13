@@ -3,6 +3,25 @@
 All notable changes to Tuma. Versions follow [Semantic Versioning](https://semver.org/): the workspace file format
 and the `tuma` command's options and `--json` output are the public interface.
 
+## 1.7.0 (2026-12-13)
+
+### Added
+
+- **Android**: the app runs on Android phones, from the same code as the desktop app, with layouts for a small touch
+  screen (a drawer sidebar, wrapping toolbars, touch-friendly menus). Secrets are encrypted with a key in the Android
+  Keystore. There is no Android download yet: `scripts/android-apk.sh` builds an installable APK for arm64 phones
+  (see the docs' Android section).
+- HTML docs (`tuma docs -o api.html`) show **code samples** beside each HTTP request, in cURL, JavaScript and
+  Python, with tabs; the language picked is remembered. Credentials appear as placeholders such as `<token>`.
+- **Try it** in HTML docs: a form beside each HTTP request sends it from the browser, with path and query
+  parameters, headers, auth and the body filled in from the request, and shows the response. The base URL is chosen
+  at the top of the page (try `tuma mock`'s address); a token typed once fills every form and stays in that browser
+  tab only.
+- **Auto-save**, in Settings → Saving: for requests, environments and collection and folder settings. When it is
+  on, changes are saved a moment after you stop typing, and closing a tab or switching workspaces saves first instead
+  of asking. It is a setting of this machine, off until you turn it on. A request that was never saved still needs
+  Save, to choose where it goes.
+
 ## 1.6.0 (2026-11-20)
 
 ### Added

@@ -5,6 +5,7 @@ import { normalizeVariables } from "../draft";
 import { useStore } from "../store";
 import type { FolderFile, KeyValue, VariableValue } from "../types";
 import { AuthForm } from "./AuthForm";
+import { useAutoSave } from "./AutoSave";
 import { HEADER_NAMES, headerValues } from "../headers";
 import { blankRow, KeyValueEditor } from "./KeyValueEditor";
 import { ScriptsEditor } from "./ScriptsEditor";
@@ -55,15 +56,9 @@ export function FolderEditor({ path }: { path: string }) {
     return () => clearInterval(timer);
   }, [path]);
 
-  if (!folder) return null;
-  const headers: KeyValue[] = (folder.headers ?? []).map((h) => ({
-    name: h.name ?? "",
-    value: h.value ?? "",
-    enabled: h.enabled !== false,
-  }));
-  const variables: VariableValue[] = normalizeVariables(folder.variables ?? []);
-  const dirty = JSON.stringify(folder) !== saved;
+  const dirty = folder !== null && JSON.stringify(folder) !== saved;
   const save = async () => {
+    if (!folder) return;
     try {
       await api.folderWrite(path, folder);
       setSaved(JSON.stringify(folder));
@@ -72,6 +67,15 @@ export function FolderEditor({ path }: { path: string }) {
       useStore.getState().notify({ tone: "error", text: String(e) });
     }
   };
+  useAutoSave(JSON.stringify(folder), dirty, save);
+
+  if (!folder) return null;
+  const headers: KeyValue[] = (folder.headers ?? []).map((h) => ({
+    name: h.name ?? "",
+    value: h.value ?? "",
+    enabled: h.enabled !== false,
+  }));
+  const variables: VariableValue[] = normalizeVariables(folder.variables ?? []);
 
   return (
     <section className="folder-editor" onKeyDown={(e) => e.key === "s" && (e.ctrlKey || e.metaKey) && save()}>
