@@ -3,10 +3,14 @@
 All notable changes to Tuma. Versions follow [Semantic Versioning](https://semver.org/): the workspace file format
 and the `tuma` command's options and `--json` output are the public interface.
 
-## Unreleased
+## 1.7.0 (2026-12-13)
 
 ### Added
 
+- **Android**: the app runs on Android phones, from the same code as the desktop app, with layouts for a small touch
+  screen (a drawer sidebar, wrapping toolbars, touch-friendly menus). Secrets are encrypted with a key in the Android
+  Keystore. There is no Android download yet: `scripts/android-apk.sh` builds an installable APK for arm64 phones
+  (see the docs' Android section).
 - HTML docs (`tuma docs -o api.html`) show **code samples** beside each HTTP request, in cURL, JavaScript and
   Python, with tabs; the language picked is remembered. Credentials appear as placeholders such as `<token>`.
 - **Try it** in HTML docs: a form beside each HTTP request sends it from the browser, with path and query
