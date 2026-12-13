@@ -11,12 +11,14 @@ import {
   Moon,
   Palette as PaletteIcon,
   RefreshCw,
+  Save,
   ShieldCheck,
   Sun,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import * as api from "../api";
 import { useStore } from "../store";
+import { AutoSaveToggle } from "./AutoSave";
 import type { CertificateSetting, CookieView, MachineSettings, TokenInfo } from "../types";
 import { ACCENTS, accentOf, applyColors, applyTheme, PALETTES, type Theme, useColors, useTheme } from "../theme";
 import { autoCheckEnabled, type Available, checkForUpdate, install, setAutoCheck, type UpdateStatus, updateStatus } from "../updates";
@@ -90,6 +92,7 @@ export function SettingsView() {
   const sections = [
     { id: "appearance", label: "Appearance", icon: PaletteIcon },
     { id: "workspaces", label: "Workspaces", icon: FolderOpen },
+    { id: "saving", label: "Saving", icon: Save },
     { id: "updates", label: "Updates", icon: RefreshCw },
     { id: "proxy", label: "Proxy", icon: Globe },
     { id: "certificates", label: "Certificates", icon: ShieldCheck },
@@ -117,6 +120,14 @@ export function SettingsView() {
           </Card>
           <Card id="workspaces" icon={FolderOpen} title="Workspaces folder" hint="New workspaces are created here, and imported ones are copied here.">
             <WorkspacesFolder />
+          </Card>
+          <Card
+            id="saving"
+            icon={Save}
+            title="Saving"
+            hint="Changes are saved a moment after you stop typing, and closing a tab or switching workspaces saves first. A request that was never saved still needs Save, to choose where it goes."
+          >
+            <AutoSaveToggle />
           </Card>
           <Updates />
           <Card id="proxy" icon={Globe} title="Proxy">

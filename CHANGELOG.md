@@ -13,6 +13,10 @@ and the `tuma` command's options and `--json` output are the public interface.
   parameters, headers, auth and the body filled in from the request, and shows the response. The base URL is chosen
   at the top of the page (try `tuma mock`'s address); a token typed once fills every form and stays in that browser
   tab only.
+- **Auto-save**, in Settings → Saving: for requests, environments and collection and folder settings. When it is
+  on, changes are saved a moment after you stop typing, and closing a tab or switching workspaces saves first instead
+  of asking. It is a setting of this machine, off until you turn it on. A request that was never saved still needs
+  Save, to choose where it goes.
 
 ## 1.6.0 (2026-11-20)
 
