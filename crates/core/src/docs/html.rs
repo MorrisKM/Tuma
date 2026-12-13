@@ -1,9 +1,15 @@
 //! The docs model as one HTML file with its styles and a little script inline, so it can be opened, mailed or hosted
 //! as it is: a searchable list of requests on the left, each request's details on the right, light and dark themes.
+//!
+//! Beside each HTTP request are code samples (cURL, JavaScript, Python) and a "Try it" form that sends it from the
+//! browser to a base URL the reader picks, such as the one `tuma mock` serves. Credentials typed into the form stay
+//! in the browser tab (session storage); the file itself holds none.
 
 use std::fmt::Write;
 
-use super::{Api, Endpoint, Kind, Param, Payload};
+use super::samples::{self, LANGUAGES};
+use super::{Api, AuthDoc, Endpoint, Kind, Param, Payload};
+use crate::codegen::Language;
 
 fn esc(s: &str) -> String {
     s.replace('&', "&amp;")
@@ -70,6 +76,24 @@ pub fn render(api: &Api) -> String {
         )
     };
     let count: usize = api.groups.iter().map(|g| g.endpoints.len()).sum();
+    let try_bar = if api
+        .groups
+        .iter()
+        .flat_map(|g| &g.endpoints)
+        .any(|e| e.kind == Kind::Http)
+    {
+        let usable: Vec<&String> = api.servers.iter().filter(|s| !s.contains("{{")).collect();
+        format!(
+            "<div class=\"try-bar\"><label for=\"base\">Try requests against</label><input id=\"base\" type=\"url\" list=\"servers\" value=\"{value}\" placeholder=\"https://api.example.com, or the address tuma mock prints\" spellcheck=\"false\"><datalist id=\"servers\">{options}</datalist></div>",
+            value = usable.first().map(|s| esc(s)).unwrap_or_default(),
+            options = usable
+                .iter()
+                .map(|s| format!("<option value=\"{}\">", esc(s)))
+                .collect::<String>(),
+        )
+    } else {
+        String::new()
+    };
     format!(
         r#"<!doctype html>
 <html lang="en">
@@ -91,6 +115,7 @@ pub fn render(api: &Api) -> String {
     <h1>{title}</h1>
     {description}
     {servers}
+    {try_bar}
   </header>
   {main}
 </main>
@@ -116,9 +141,11 @@ fn endpoint(out: &mut String, e: &Endpoint, id: &str) {
         Kind::Grpc => e.grpc_method.clone().unwrap_or_else(|| e.path.clone()),
         _ => e.path.clone(),
     };
+    let side = side(e);
     let _ = write!(
         out,
-        "<section class=\"endpoint\" id=\"{id}\"><h3>{name}</h3><div class=\"sig\"><span class=\"m m-{class}\">{method}</span><code>{target}</code></div>",
+        "<section class=\"endpoint{split}\" id=\"{id}\"><div class=\"doc\"><h3>{name}</h3><div class=\"sig\"><span class=\"m m-{class}\">{method}</span><code>{target}</code></div>",
+        split = if side.is_empty() { "" } else { " split" },
         name = esc(&e.name),
         class = e.method.to_ascii_lowercase(),
         method = esc(&e.method),
@@ -180,7 +207,178 @@ fn endpoint(out: &mut String, e: &Endpoint, id: &str) {
     } else if e.kind == Kind::Http {
         out.push_str("<p class=\"none\">No example responses saved yet.</p>");
     }
+    out.push_str("</div>");
+    out.push_str(&side);
     out.push_str("</section>");
+}
+
+fn language_key(language: Language) -> &'static str {
+    match language {
+        Language::Curl => "curl",
+        Language::JavaScript => "javascript",
+        Language::Python => "python",
+    }
+}
+
+/// The code samples and the "Try it" form, for an HTTP request; empty for others.
+fn side(e: &Endpoint) -> String {
+    let snippets = samples::snippets(e);
+    if snippets.is_empty() {
+        return String::new();
+    }
+    let mut out = String::from(
+        "<div class=\"side\"><div class=\"samples\"><div class=\"tabs\" role=\"tablist\">",
+    );
+    for (i, (language, label)) in LANGUAGES.iter().enumerate() {
+        let _ = write!(
+            out,
+            "<button type=\"button\" class=\"tab{on}\" role=\"tab\" aria-selected=\"{selected}\" data-lang=\"{key}\">{label}</button>",
+            on = if i == 0 { " on" } else { "" },
+            selected = i == 0,
+            key = language_key(*language),
+        );
+    }
+    out.push_str("</div>");
+    for (i, (language, code)) in snippets.iter().enumerate() {
+        let _ = write!(
+            out,
+            "<div class=\"code sample\" data-lang=\"{key}\"{hidden}><button class=\"copy\" type=\"button\">Copy</button><pre>{code}</pre></div>",
+            key = language_key(*language),
+            hidden = if i == 0 { "" } else { " hidden" },
+            code = esc(code),
+        );
+    }
+    out.push_str("</div>");
+    try_form(&mut out, e);
+    out.push_str("</div>");
+    out
+}
+
+/// An input, prefilled with the example unless that is a `{{variable}}`, which becomes the placeholder.
+fn input(out: &mut String, label: &str, attrs: &str, example: &str) {
+    let (value, placeholder) = if example.contains("{{") {
+        ("", example)
+    } else {
+        (example, "")
+    };
+    let _ = write!(
+        out,
+        "<label><span>{label}</span><input {attrs} value=\"{value}\" placeholder=\"{placeholder}\" spellcheck=\"false\"></label>",
+        label = esc(label),
+        value = esc(value),
+        placeholder = esc(placeholder),
+    );
+}
+
+fn try_form(out: &mut String, e: &Endpoint) {
+    out.push_str("<details class=\"try\"><summary>Try it</summary>");
+    if let Some(body) = &e.body
+        && (body.content_type == "multipart/form-data" || body.example == "(a file)")
+    {
+        out.push_str("<p class=\"none\">This request uploads a file, which can't be sent from here. Copy the cURL command instead.</p></details>");
+        return;
+    }
+    let _ = write!(
+        out,
+        "<form class=\"try-form\" data-method=\"{method}\" data-path=\"{path}\" data-type=\"{ctype}\">",
+        method = esc(&e.method),
+        path = esc(&e.path),
+        ctype = esc(e
+            .body
+            .as_ref()
+            .map(|b| b.content_type.as_str())
+            .unwrap_or("")),
+    );
+    let section = |out: &mut String, title: &str| {
+        let _ = write!(out, "<div class=\"try-title\">{title}</div>");
+    };
+    if !e.path_params.is_empty() {
+        section(out, "Path");
+        for p in &e.path_params {
+            let attrs = format!("data-kind=\"path\" data-name=\"{}\" required", esc(&p.name));
+            input(out, &p.name, &attrs, &p.example);
+        }
+    }
+    if !e.query.is_empty() {
+        section(out, "Query");
+        for p in &e.query {
+            let attrs = format!("data-kind=\"query\" data-name=\"{}\"", esc(&p.name));
+            input(out, &p.name, &attrs, &p.example);
+        }
+    }
+    let secret = "type=\"password\" autocomplete=\"off\"";
+    match &e.auth {
+        Some(AuthDoc::Bearer) | Some(AuthDoc::OAuth2 { .. }) => {
+            section(out, "Auth");
+            input(
+                out,
+                "Bearer token",
+                &format!("data-kind=\"bearer\" data-share=\"bearer\" {secret}"),
+                "",
+            );
+        }
+        Some(AuthDoc::ApiKey { name, in_query }) => {
+            section(out, "Auth");
+            let attrs = format!(
+                "data-kind=\"apikey\" data-name=\"{n}\" data-in=\"{place}\" data-share=\"apikey:{n}\" {secret}",
+                n = esc(name),
+                place = if *in_query { "query" } else { "header" },
+            );
+            input(out, name, &attrs, "");
+        }
+        Some(AuthDoc::Basic) => {
+            section(out, "Auth");
+            input(
+                out,
+                "Username",
+                "data-kind=\"basic-user\" data-share=\"basic-user\" autocomplete=\"off\"",
+                "",
+            );
+            input(
+                out,
+                "Password",
+                &format!("data-kind=\"basic-pass\" data-share=\"basic-pass\" {secret}"),
+                "",
+            );
+        }
+        Some(AuthDoc::None) | None => {}
+        Some(other) => {
+            let _ = write!(
+                out,
+                "<p class=\"none\">{} isn't sent from here; add the header it makes below.</p>",
+                esc(&other.describe())
+            );
+        }
+    }
+    if !e.headers.is_empty() {
+        section(out, "Headers");
+        for p in &e.headers {
+            let credential = p.example.is_empty();
+            let attrs = format!(
+                "data-kind=\"header\" data-name=\"{n}\"{extra}",
+                n = esc(&p.name),
+                extra = if credential {
+                    format!(
+                        " data-share=\"header:{}\" {secret}",
+                        esc(&p.name.to_ascii_lowercase())
+                    )
+                } else {
+                    String::new()
+                },
+            );
+            input(out, &p.name, &attrs, &p.example);
+        }
+    }
+    if let Some(body) = &e.body {
+        section(out, "Body");
+        let rows = body.example.lines().count().clamp(3, 14);
+        let _ = write!(
+            out,
+            "<textarea data-kind=\"body\" rows=\"{rows}\" spellcheck=\"false\">{}</textarea>",
+            esc(&body.example)
+        );
+    }
+    out.push_str("<button class=\"send\" type=\"button\">Send</button><div class=\"result\" aria-live=\"polite\"></div></form></details>");
 }
 
 fn params(out: &mut String, title: &str, list: &[Param]) {
@@ -248,14 +446,90 @@ border:1px solid var(--border);border-radius:5px;background:var(--bg);color:var(
 summary{cursor:pointer;padding:9px 0;display:flex;gap:10px;align-items:center}details[open] summary{border-bottom:1px solid var(--border)}
 details pre{border:none;background:none;padding:10px 0}.response{padding:6px 0;display:flex;gap:10px}
 .status{font-family:ui-monospace,monospace;font-weight:700;font-size:12px}.ok{color:var(--get)}.redirect{color:var(--post)}.fail{color:var(--del)}
-.none{color:var(--muted);font-style:italic}p code,td code{background:var(--code);padding:1px 5px;border-radius:4px}
+.none{color:var(--muted);font-style:italic}
+.try-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:12px}.try-bar label{color:var(--muted);font-size:12px}
+.try-bar input{flex:1;min-width:240px;max-width:440px}
+.try-bar input,.try-form input,textarea{font:inherit;font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;font-size:12.5px;color:inherit;
+background:var(--bg);border:1px solid var(--border);border-radius:6px;padding:6px 9px;width:100%}
+.try-bar input:focus,.try-form input:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:-1px}
+textarea{resize:vertical;display:block}
+.samples{border:1px solid var(--border);border-radius:8px;overflow:hidden;margin-top:6px}
+.tabs{display:flex;gap:2px;padding:4px;border-bottom:1px solid var(--border);background:var(--side)}
+.tab{font:inherit;font-size:12px;padding:4px 10px;border:none;border-radius:5px;background:none;color:var(--muted);cursor:pointer}
+.tab:hover{color:var(--text)}.tab.on{background:var(--bg);color:var(--text);box-shadow:0 0 0 1px var(--border)}
+.sample pre{margin:0;border:none;border-radius:0;max-height:340px}
+details.try{margin-top:12px}details.try>summary{font-weight:600}
+.try-form{padding:4px 0 12px}.try-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.06em;
+color:var(--muted);margin:12px 0 4px}.try-form label{display:grid;grid-template-columns:minmax(80px,32%) 1fr;gap:8px;
+align-items:center;margin:4px 0}.try-form label span{font-family:ui-monospace,monospace;font-size:12px;overflow:hidden;text-overflow:ellipsis}
+.send{margin-top:12px;font:inherit;font-weight:600;padding:6px 16px;border:none;border-radius:6px;background:var(--accent);
+color:#fff;cursor:pointer}.send:disabled{opacity:.6;cursor:default}
+.result:not(:empty){margin-top:12px;border-top:1px solid var(--border);padding-top:10px}
+.res-head{display:flex;gap:8px;align-items:baseline}.res-head small{margin-left:auto;color:var(--muted)}
+.result details{margin:8px 0}.result table{font-size:12px}.err{color:var(--del);margin:0}
+.endpoint.split .doc{min-width:0}
+@media (min-width:1180px){main{max-width:1340px}.endpoint.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,460px);gap:36px}
+.side{position:sticky;top:16px;align-self:start;max-height:calc(100vh - 32px);overflow:auto;padding-top:34px}}p code,td code{background:var(--code);padding:1px 5px;border-radius:4px}
 @media (max-width:800px){body{display:block}aside{position:static;height:auto;width:auto}main{padding:24px 18px}}
 "#;
 
 const SCRIPT: &str = r#"
+(function(){
+var KEY="tuma-docs:"+document.title+":";
+// Storage is refused in sandboxed frames (such as the app's preview); the page works without it.
+function get(area,k){try{return window[area].getItem(k)}catch(e){return null}}
+function put(area,k,v){try{window[area].setItem(k,v)}catch(e){}}
+function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 document.getElementById("search").addEventListener("input",function(e){var q=e.target.value.toLowerCase();
 document.querySelectorAll(".nav-item").forEach(function(a){a.style.display=a.dataset.search.indexOf(q)<0?"none":""})});
-document.querySelectorAll(".copy").forEach(function(b){b.addEventListener("click",function(){
-var t=b.nextElementSibling.textContent;navigator.clipboard&&navigator.clipboard.writeText(t).then(function(){
-b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1200)})})});
+var base=document.getElementById("base");
+if(base){var saved=get("localStorage",KEY+"base");if(saved)base.value=saved;
+base.addEventListener("input",function(){put("localStorage",KEY+"base",base.value)})}
+function lang(l){if(!document.querySelector('.tab[data-lang="'+l+'"]'))return;
+document.querySelectorAll(".tab").forEach(function(t){var on=t.dataset.lang===l;t.classList.toggle("on",on);t.setAttribute("aria-selected",on)});
+document.querySelectorAll(".sample").forEach(function(s){s.hidden=s.dataset.lang!==l})}
+lang(get("localStorage","tuma-docs:lang")||"");
+document.addEventListener("click",function(e){
+var t=e.target.closest(".tab");if(t){lang(t.dataset.lang);put("localStorage","tuma-docs:lang",t.dataset.lang)}
+var b=e.target.closest(".copy");if(b&&navigator.clipboard){navigator.clipboard.writeText(b.nextElementSibling.textContent).then(function(){
+b.textContent="Copied";setTimeout(function(){b.textContent="Copy"},1200)})}});
+document.querySelectorAll("[data-share]").forEach(function(i){var k="tuma-docs:"+i.dataset.share,v=get("sessionStorage",k);if(v)i.value=v;
+i.addEventListener("input",function(){put("sessionStorage",k,i.value);
+document.querySelectorAll("[data-share]").forEach(function(o){if(o!==i&&o.dataset.share===i.dataset.share)o.value=i.value})})});
+function field(f,kind){return Array.prototype.slice.call(f.querySelectorAll('[data-kind="'+kind+'"]'))}
+function fail(out,msg){out.innerHTML='<p class="err">'+msg+"</p>"}
+function send(f){
+var out=f.querySelector(".result"),button=f.querySelector(".send");
+var root=(base?base.value.trim():"").replace(/\/+$/,"");
+if(!root){fail(out,"Enter the base URL to send to, at the top of the page.");if(base)base.focus();return}
+var path=f.dataset.path,missing=null;
+field(f,"path").forEach(function(i){if(!i.value.trim())missing=missing||i;path=path.split("{"+i.dataset.name+"}").join(encodeURIComponent(i.value.trim()))});
+if(missing){fail(out,"Fill in "+esc(missing.dataset.name)+".");missing.focus();return}
+var query=[],headers={};
+field(f,"query").forEach(function(i){if(i.value!=="")query.push(encodeURIComponent(i.dataset.name)+"="+encodeURIComponent(i.value))});
+field(f,"header").forEach(function(i){if(i.value!=="")headers[i.dataset.name]=i.value});
+field(f,"bearer").forEach(function(i){if(i.value)headers["Authorization"]="Bearer "+i.value});
+field(f,"apikey").forEach(function(i){if(!i.value)return;if(i.dataset.in==="query")query.push(encodeURIComponent(i.dataset.name)+"="+encodeURIComponent(i.value));else headers[i.dataset.name]=i.value});
+var user=field(f,"basic-user")[0],pass=field(f,"basic-pass")[0];
+if(user&&(user.value||pass.value))headers["Authorization"]="Basic "+btoa(unescape(encodeURIComponent(user.value+":"+pass.value)));
+var init={method:f.dataset.method,headers:headers},body=field(f,"body")[0];
+if(body&&body.value.trim()&&f.dataset.method!=="GET"&&f.dataset.method!=="HEAD"){init.body=body.value;
+if(f.dataset.type&&!Object.keys(headers).some(function(h){return h.toLowerCase()==="content-type"}))headers["Content-Type"]=f.dataset.type}
+var url=root+path+(query.length?"?"+query.join("&"):"");
+button.disabled=true;button.textContent="Sending…";var started=performance.now();
+fetch(url,init).then(function(r){return r.text().then(function(text){
+var ms=Math.round(performance.now()-started),type=r.headers.get("content-type")||"",rows="",n=0;
+if(type.indexOf("json")>=0){try{text=JSON.stringify(JSON.parse(text),null,2)}catch(e){}}
+r.headers.forEach(function(v,k){n++;rows+="<tr><th><code>"+esc(k)+"</code></th><td>"+esc(v)+"</td></tr>"});
+var tone=r.status<300?"ok":r.status<400?"redirect":"fail",size=new Blob([text]).size;
+out.innerHTML='<div class="res-head"><span class="status '+tone+'">'+r.status+"</span>"+esc(r.statusText)+"<small>"+ms+" ms · "+(size<1024?size+" B":(size/1024).toFixed(1)+" KB")+"</small></div>"
++(n?"<details><summary>Headers <small>"+n+"</small></summary><table><tbody>"+rows+"</tbody></table></details>":"")
++(text?'<div class="code"><button class="copy" type="button">Copy</button><pre>'+esc(text)+"</pre></div>":"")})})
+.catch(function(){fail(out,"Couldn't reach <code>"+esc(url)+"</code>. The server may be down, or it doesn't accept calls from a web page (CORS). A mock from <code>tuma mock</code> does; or copy the cURL command.")})
+.then(function(){button.disabled=false;button.textContent="Send"})}
+// A click rather than a submit: sandboxed frames without allow-forms (the app's preview) never submit.
+document.querySelectorAll(".try-form").forEach(function(f){f.addEventListener("submit",function(e){e.preventDefault()});
+f.querySelector(".send").addEventListener("click",function(){send(f)});
+f.addEventListener("keydown",function(e){if(e.key==="Enter"&&e.target.tagName==="INPUT"){e.preventDefault();send(f)}})});
+})();
 "#;

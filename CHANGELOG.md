@@ -3,6 +3,17 @@
 All notable changes to Tuma. Versions follow [Semantic Versioning](https://semver.org/): the workspace file format
 and the `tuma` command's options and `--json` output are the public interface.
 
+## Unreleased
+
+### Added
+
+- HTML docs (`tuma docs -o api.html`) show **code samples** beside each HTTP request, in cURL, JavaScript and
+  Python, with tabs; the language picked is remembered. Credentials appear as placeholders such as `<token>`.
+- **Try it** in HTML docs: a form beside each HTTP request sends it from the browser, with path and query
+  parameters, headers, auth and the body filled in from the request, and shows the response. The base URL is chosen
+  at the top of the page (try `tuma mock`'s address); a token typed once fills every form and stays in that browser
+  tab only.
+
 ## 1.6.0 (2026-11-20)
 
 ### Added
