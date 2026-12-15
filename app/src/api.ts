@@ -38,6 +38,8 @@ export function reportError(kind: string, error: unknown) {
 /** Rejects with a `RequestError`. `path` makes it inherit from its folders; `environment` supplies variables. */
 export const sendRequest = (id: string, request: RequestFile, path: string | null, environment: string | null) =>
   invoke<Response>("send_request", { id, request, path, environment });
+export const decryptValue = (request: RequestFile, path: string | null, environment: string | null, value: string) =>
+  invoke<string>("decrypt_value", { request, path, environment, value });
 export const cancelRequest = (id: string) => invoke<void>("cancel_request", { id });
 
 /** Newest first. */

@@ -374,3 +374,41 @@ scripts:
         "{out}"
     );
 }
+
+#[test]
+fn decrypt_a_value_with_a_saved_requests_settings() {
+    let project = Project::new("decrypt");
+    let (code, out) = project.tuma(&["init", "--name", "Shop"]);
+    assert_eq!(code, 0, "{out}");
+    let dir = project.app().join(".tuma/Payments");
+    std::fs::create_dir_all(&dir).unwrap();
+    // The cbc crate's own example: key 0x42 × 16, IV 0x24 × 16, both from variables.
+    std::fs::write(
+        dir.join("Get card.yaml"),
+        "method: GET\nurl: http://localhost/card\ncrypto:\n  algorithm: aes-128-cbc\n  key: '{{cardKey}}'\n  \
+         keyEncoding: hex\n  iv: '{{cardIv}}'\n  output: hex\n",
+    )
+    .unwrap();
+    let sealed = "c7fe247ef97b21f07cbdd26cb5d346bfd27867cb00d9486723e159978fb9a5f914cfb228a710de4171e396e7b6cf859e";
+    let key = format!("cardKey={}", "42".repeat(16));
+    let iv = format!("cardIv={}", "24".repeat(16));
+    let (code, out) = project.tuma(&[
+        "decrypt",
+        "Payments/Get card",
+        sealed,
+        "--var",
+        &key,
+        "--var",
+        &iv,
+    ]);
+    assert_eq!(code, 0, "{out}");
+    assert_eq!(out, "hello world! this is my plaintext.\n");
+
+    // A missing key variable and an unknown request say what is wrong.
+    let (code, out) = project.tuma(&["decrypt", "Payments/Get card", sealed, "--var", &key]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("{{cardIv}} has no value"), "{out}");
+    let (code, out) = project.tuma(&["decrypt", "Payments/Nope", sealed]);
+    assert_ne!(code, 0, "{out}");
+    assert!(out.contains("no saved request"), "{out}");
+}

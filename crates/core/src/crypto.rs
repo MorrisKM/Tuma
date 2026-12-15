@@ -740,9 +740,74 @@ pub fn decrypt_body(
     ))
 }
 
+/// Decrypts one value given by hand, such as a field copied from a response or a log, with a request's settings
+/// (AES, RSA or hybrid), whatever JSON paths they decrypt. `key`, `iv` and `private_key` are the settings' values after
+/// variables. A value that decrypts to a JSON object or array comes back pretty-printed; anything else as text.
+pub fn decrypt_value(
+    settings: &CryptoSettings,
+    key: &str,
+    iv: &str,
+    private_key: &str,
+    value: &str,
+) -> Result<String, String> {
+    if value.trim().is_empty() {
+        return Err("there is no value to decrypt".into());
+    }
+    let settings = CryptoSettings {
+        encrypt: Vec::new(),
+        decrypt: vec!["$".into()],
+        ..settings.clone()
+    };
+    // Decrypting needs neither RSA's public key nor AES's own key when the value brings its key, so a public key that
+    // is missing or wrong doesn't stand in the way.
+    let (key, iv) = if settings.algorithm.is_rsa() || settings.hybrid.is_some() {
+        ("", "")
+    } else {
+        (key, iv)
+    };
+    let cipher = Cipher::with_private_key(&settings, key, iv, private_key)?;
+    decrypt_body(value, &settings.decrypt, &cipher).map(|(plain, _)| plain)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_value_decrypts_by_hand() {
+        let cipher = Cipher::new(&settings(Algorithm::Aes256Gcm), KEY_256, "").unwrap();
+        let sealed = cipher.encrypt(b"4111").unwrap();
+        let s = settings(Algorithm::Aes256Gcm);
+        assert_eq!(decrypt_value(&s, KEY_256, "", "", &sealed).unwrap(), "4111");
+        // Quoted as it appears in JSON, and with stray whitespace.
+        assert_eq!(
+            decrypt_value(&s, KEY_256, "", "", &format!(" \"{sealed}\"\n")).unwrap(),
+            "4111"
+        );
+        let object = cipher.encrypt(br#"{"a":1}"#).unwrap();
+        assert_eq!(
+            decrypt_value(&s, KEY_256, "", "", &object).unwrap(),
+            "{\n  \"a\": 1\n}"
+        );
+        assert!(decrypt_value(&s, KEY_256, "", "", "  ").is_err());
+        assert!(
+            decrypt_value(&s, "", "", "", &sealed)
+                .unwrap_err()
+                .contains("no encryption key")
+        );
+        // RSA needs only the private key; without one it says so.
+        assert!(
+            decrypt_value(
+                &settings(Algorithm::RsaOaepSha1),
+                "not a key",
+                "",
+                "",
+                "AAAA"
+            )
+            .unwrap_err()
+            .contains("private key")
+        );
+    }
 
     fn settings(algorithm: Algorithm) -> CryptoSettings {
         CryptoSettings {

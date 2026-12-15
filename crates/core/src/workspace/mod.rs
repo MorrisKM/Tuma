@@ -155,6 +155,58 @@ impl PreparedCrypto {
     }
 }
 
+/// Decrypts one value by hand with `request`'s Crypto settings, their `{{variables}}` resolved as for sending it: from
+/// `workspace` (the environment, the folders of `path`, the globals), or only `overrides` without one.
+#[allow(clippy::too_many_arguments)]
+pub fn decrypt_value(
+    workspace: Option<&Workspace>,
+    request: &RequestFile,
+    path: Option<&str>,
+    environment: Option<&str>,
+    overrides: &[(String, String)],
+    secrets: &dyn SecretStore,
+    value: &str,
+) -> std::result::Result<String, String> {
+    let mut request = request.clone();
+    // Settings that decrypt no response fields still decrypt a value given by hand.
+    request.crypto.get_or_insert_with(Default::default).decrypt = vec!["$".into()];
+    let prepared = match workspace {
+        Some(ws) => ws
+            .prepare(&request, path, environment, overrides, secrets)
+            .map_err(|e| e.to_string())?,
+        None => prepare_standalone(&request, overrides),
+    };
+    let crypto = prepared
+        .crypto
+        .ok_or("the request has no encryption settings")?;
+    // Only the keys decrypting uses: the private key for RSA and hybrid values, AES's key and IV otherwise.
+    let s = &crypto.settings;
+    let used: Vec<&str> = if s.algorithm.is_rsa() || s.hybrid.is_some() {
+        vec![&s.private_key]
+    } else {
+        vec![&s.key, &s.iv]
+    };
+    let missing: Vec<String> = prepared
+        .unresolved
+        .iter()
+        .filter(|name| used.iter().any(|field| field.contains(name.as_str())))
+        .map(|name| format!("{{{{{name}}}}}"))
+        .collect();
+    if !missing.is_empty() {
+        return Err(format!(
+            "{} {} no value{}",
+            missing.join(", "),
+            if missing.len() == 1 { "has" } else { "have" },
+            if environment.is_none() {
+                ": choose the environment that sets it"
+            } else {
+                " in this environment"
+            }
+        ));
+    }
+    crate::crypto::decrypt_value(s, &crypto.key, &crypto.iv, &crypto.private_key, value)
+}
+
 /// The key and IV of `request`'s encryption settings, resolved with `scopes`.
 fn prepare_crypto(
     request: &RequestFile,
