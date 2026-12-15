@@ -321,6 +321,27 @@ fn sent_body(body: &tuma_core::http::Body) -> Option<String> {
     })
 }
 
+/// Decrypts one value by hand with a request's Crypto settings, their variables resolved as for sending it.
+#[tauri::command]
+fn decrypt_value(
+    request: RequestFile,
+    path: Option<String>,
+    environment: Option<String>,
+    value: String,
+    open: tauri::State<'_, workspace::Open>,
+) -> Result<String, String> {
+    let ws = open.0.lock().unwrap().clone();
+    tuma_core::workspace::decrypt_value(
+        ws.as_ref(),
+        &request,
+        path.as_deref(),
+        environment.as_deref(),
+        &[],
+        workspace::secrets(),
+        &value,
+    )
+}
+
 #[tauri::command]
 fn cancel_request(id: String, in_flight: tauri::State<'_, InFlight>) {
     if let Some(cancel) = in_flight.0.lock().unwrap().remove(&id) {
@@ -374,6 +395,7 @@ pub fn run() {
             app_version,
             crash::report_error,
             send_request,
+            decrypt_value,
             cancel_request,
             history_list,
             history_clear,

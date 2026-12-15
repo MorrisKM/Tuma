@@ -3,6 +3,14 @@
 All notable changes to Tuma. Versions follow [Semantic Versioning](https://semver.org/): the workspace file format
 and the `tuma` command's options and `--json` output are the public interface.
 
+## Unreleased
+
+### Added
+
+- **Decrypt a value**: the request's Crypto tab decrypts a pasted value (such as a field from a log) with its settings
+  and the selected environment's keys, for AES, RSA-OAEP and hybrid values; nothing is sent or saved. The same from the
+  command line: `tuma decrypt "Payments/Get card" <value>`, or the value on standard input.
+
 ## 1.7.0 (2026-12-13)
 
 ### Added

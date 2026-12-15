@@ -4715,6 +4715,59 @@ td.mock-method {
   box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
+.crypto-decrypt {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.crypto-decrypt .hint {
+  margin: 0;
+}
+
+.crypto-decrypt textarea {
+  resize: vertical;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  font-size: 12.5px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.crypto-decrypt textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.crypto-decrypt-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.crypto-plain {
+  margin: 0;
+  padding: 8px 10px;
+  max-height: 320px;
+  overflow: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-input);
+  font-size: 12.5px;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.crypto-error {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--fail);
+}
+
 .pill.decrypt-failed {
   color: var(--fail);
   background: color-mix(in srgb, var(--fail) 12%, transparent);

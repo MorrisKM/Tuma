@@ -1,5 +1,7 @@
-import { Lock } from "lucide-react";
+import { Check, Copy, Lock, LockOpen } from "lucide-react";
 import { useState } from "react";
+import * as api from "../api";
+import { toRequestFile } from "../draft";
 import { useStore } from "../store";
 import { VariableInput } from "./VariableInput";
 import type { CryptoAlgorithm, CryptoEncoding, CryptoSettings, HybridFormat } from "../types";
@@ -205,7 +207,76 @@ export function CryptoEditor() {
         </label>
       </div>
       <p className="hint">One JSON path per line. Leave both empty to turn encryption off for this request.</p>
+      <DecryptValue />
     </div>
+  );
+}
+
+/** Decrypts one pasted value, such as a field from a log or another tool, with the settings above and the
+ * environment's keys. The plain value stays on screen only: it is not saved anywhere. */
+function DecryptValue() {
+  const [value, setValue] = useState("");
+  const [result, setResult] = useState<{ plain: string } | { error: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [copied, setCopied] = useState(false);
+
+  const decrypt = async () => {
+    const { draft, environment } = useStore.getState();
+    setBusy(true);
+    setCopied(false);
+    try {
+      setResult({ plain: await api.decryptValue(toRequestFile(draft), draft.path, environment, value) });
+    } catch (e) {
+      setResult({ error: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <section className="crypto-decrypt">
+      <h4 className="crypto-heading">Decrypt a value</h4>
+      <p className="hint">
+        Paste an encrypted value, such as a field from a log, to decrypt it with the settings above and the selected
+        environment's keys. Nothing is sent or saved.
+      </p>
+      <textarea
+        className="mono"
+        rows={3}
+        spellCheck={false}
+        aria-label="Value to decrypt"
+        placeholder="Base64 or hex ciphertext"
+        value={value}
+        onChange={(e) => {
+          setValue(e.target.value);
+          setResult(null);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && value.trim()) {
+            e.preventDefault();
+            void decrypt();
+          }
+        }}
+      />
+      <div className="crypto-decrypt-actions">
+        <button className="button small" disabled={busy || !value.trim()} onClick={() => void decrypt()}>
+          <LockOpen size={13} /> Decrypt
+        </button>
+        {result && "plain" in result && (
+          <button
+            className="button ghost small"
+            onClick={() => {
+              void navigator.clipboard.writeText(result.plain);
+              setCopied(true);
+            }}
+          >
+            {copied ? <Check size={13} /> : <Copy size={13} />} {copied ? "Copied" : "Copy"}
+          </button>
+        )}
+      </div>
+      {result && "plain" in result && <pre className="crypto-plain mono">{result.plain}</pre>}
+      {result && "error" in result && <p className="crypto-error">{result.error}</p>}
+    </section>
   );
 }
 

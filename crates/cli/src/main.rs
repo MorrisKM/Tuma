@@ -170,6 +170,22 @@ enum Command {
     /// List or run the workspace's scripts (the app's Scripts and Shell pages), from its scripts/ folder.
     #[command(subcommand)]
     Script(ScriptCommand),
+    /// Decrypt one value with a saved request's Crypto settings and the environment's keys.
+    ///
+    ///   tuma decrypt "Payments/Get card" 'q3V5...' --env UAT
+    ///   pbpaste | tuma decrypt "Payments/Get card"     (the value from standard input)
+    #[command(verbatim_doc_comment)]
+    Decrypt {
+        /// The saved request whose Crypto settings to use, such as "Payments/Get card".
+        request: String,
+        /// The encrypted value. Read from standard input when left out or "-".
+        value: Option<String>,
+        #[arg(short, long = "env", env = "TUMA_ENV")]
+        environment: Option<String>,
+        /// A variable for this run only, as NAME=VALUE. Wins over every scope.
+        #[arg(long = "var", value_name = "NAME=VALUE", value_parser = parse_var)]
+        vars: Vec<(String, String)>,
+    },
     /// Create a workspace: .tuma/ at the root of the current project.
     Init {
         /// The workspace's name. Defaults to the project folder's name.
@@ -461,6 +477,45 @@ async fn run(cli: Cli) -> anyhow::Result<bool> {
                 }
                 None => println!("{json}"),
             }
+            Ok(true)
+        }
+        Command::Decrypt {
+            request,
+            value,
+            environment,
+            vars,
+        } => {
+            let Some(workspace) = find_workspace(&start)? else {
+                bail!("no workspace here or above {}", start.display());
+            };
+            let path = request.trim_matches('/');
+            let path = if path.ends_with(".yaml") {
+                path.to_string()
+            } else {
+                format!("{path}.yaml")
+            };
+            let file = workspace
+                .read_request(&path)
+                .with_context(|| format!("no saved request \"{request}\""))?;
+            let value = match value.as_deref() {
+                Some(v) if v != "-" => v.to_string(),
+                _ => {
+                    let mut text = String::new();
+                    std::io::Read::read_to_string(&mut std::io::stdin(), &mut text)?;
+                    text
+                }
+            };
+            let plain = tuma_core::workspace::decrypt_value(
+                Some(&workspace),
+                &file,
+                Some(&path),
+                environment.as_deref(),
+                &vars,
+                &EnvThenKeychain,
+                &value,
+            )
+            .map_err(anyhow::Error::msg)?;
+            println!("{plain}");
             Ok(true)
         }
         Command::Docs {

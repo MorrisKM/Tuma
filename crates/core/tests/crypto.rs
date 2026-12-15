@@ -292,3 +292,48 @@ async fn an_rsa_encrypted_pin_goes_out_and_comes_back() {
     let body: serde_json::Value = serde_json::from_slice(&response.body).unwrap();
     assert_eq!(body["pin"], "1234");
 }
+
+#[test]
+fn a_value_decrypts_by_hand_with_the_requests_variables() {
+    use tuma_core::crypto::{Algorithm, HybridFormat};
+    use tuma_core::workspace::decrypt_value;
+    let secrets = MemoryStore::default();
+    // RSA settings that decrypt no response fields, with a public key that isn't set: neither stands in the way.
+    let request = RequestFile {
+        crypto: Some(CryptoSettings {
+            key: "{{rsaPublicKey}}".into(),
+            private_key: "{{rsaPrivateKey}}".into(),
+            ..rsa_settings(Algorithm::RsaOaepSha1)
+        }),
+        ..RequestFile::default()
+    };
+    let vars = [("rsaPrivateKey".to_string(), fixture("test-private.pem"))];
+    let pin = fixture("pin-oaep-sha1.txt");
+    let decrypt = |request: &RequestFile, vars: &[(String, String)], value: &str| {
+        decrypt_value(None, request, None, None, vars, &secrets, value)
+    };
+    assert_eq!(decrypt(&request, &vars, &pin).unwrap(), "1234");
+    // Without the variable, it names it.
+    let missing = decrypt(&request, &[], &pin).unwrap_err();
+    assert!(
+        missing.contains("{{rsaPrivateKey}} has no value"),
+        "{missing}"
+    );
+    // A hybrid value brings its own AES key.
+    let hybrid = RequestFile {
+        crypto: Some(CryptoSettings {
+            hybrid: Some(HybridFormat::default()),
+            private_key: "{{rsaPrivateKey}}".into(),
+            ..CryptoSettings::default()
+        }),
+        ..RequestFile::default()
+    };
+    let plain = decrypt(&hybrid, &vars, &fixture("hybrid-response.txt")).unwrap();
+    assert!(plain.contains("Ada Lovelace"), "{plain}");
+    // A request with no Crypto settings asks for a key.
+    assert!(
+        decrypt(&RequestFile::default(), &[], &pin)
+            .unwrap_err()
+            .contains("no encryption key")
+    );
+}
